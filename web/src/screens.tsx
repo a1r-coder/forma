@@ -95,15 +95,12 @@ function Skeleton() {
   );
 }
 
-function Empty({ art, title, text, cta, onCta }: { art: string; title: string; text: string; cta: string; onCta: () => void }) {
+function Empty({ title, text, cta, onCta }: { art?: string; title: string; text: string; cta: string; onCta: () => void }) {
   return (
-    <div className="col rise" style={{ alignItems: "center", textAlign: "center", gap: 12, padding: "48px 22px 0" }}>
-      <span style={{ width: 140, height: 140, borderRadius: 40, background: "#f1f1ee", display: "flex", alignItems: "center", justifyContent: "center", color: "#b9bab4" }}>
-        <Icon name={art} size={64} stroke={1.2} />
-      </span>
-      <h1 className="h1" style={{ fontSize: 24, marginTop: 12 }}>{title}</h1>
+    <div className="col rise" style={{ gap: 8, padding: "32px 6px 0" }}>
+      <h1 className="h1" style={{ fontSize: 30, letterSpacing: -1 }}>{title}</h1>
       <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{text}</p>
-      <button className="btn" style={{ marginTop: 10, height: 52 }} onClick={onCta}>{cta}<Icon name="chev" size={16} stroke={2.2} /></button>
+      <button className="btn" style={{ marginTop: 14, height: 52, alignSelf: "flex-start", fontSize: 15 }} onClick={onCta}>{cta}</button>
     </div>
   );
 }
@@ -134,7 +131,7 @@ export function Feed({ nav }: { nav: Nav }) {
       {error && <div className="error">{error} <button className="pill" onClick={reload}>Retry</button></div>}
       {!data && !error && <Skeleton />}
       {data && items.length === 0 && (
-        <Empty art="spark" title="Be the first" text="Nothing here yet. Describe a T-shirt or hoodie and Forma draws three versions." cta="Design something" onCta={() => nav.go({ name: "create" })} />
+        <Empty art="spark" title="Be the first." text="Nothing here yet. Describe a T-shirt or hoodie and Forma draws three versions." cta="Design something" onCta={() => nav.go({ name: "create" })} />
       )}
       {data && items.length > 0 && <Masonry items={items} onOpen={(d) => nav.go({ name: "detail", design: d })} />}
       <BottomNav nav={nav} active="home" />
@@ -515,10 +512,10 @@ export function Mine({ nav, tab: t0 = "designs" }: { nav: Nav; tab?: "designs" |
         ))}
       </div>
       {tab === "designs" && (!designs.data ? <Skeleton /> : designs.data.length === 0
-        ? <Empty art="spark" title="No designs yet" text="Describe a T-shirt or hoodie and Forma draws three versions in seconds." cta="Design your first piece" onCta={() => nav.go({ name: "create" })} />
+        ? <Empty art="spark" title="Nothing here yet." text="Describe a T-shirt or hoodie and Forma draws three versions in under a minute." cta="Describe your first design" onCta={() => nav.go({ name: "create" })} />
         : <Masonry items={designs.data} onOpen={(d) => nav.go({ name: "takes", design: d })} />)}
       {tab === "orders" && (!orders.data ? <div className="shimmer" style={{ height: 120, borderRadius: 22 }} /> : orders.data.length === 0
-        ? <Empty art="box" title="No orders yet" text="When you order a design, follow it here from the print shop to your door." cta="Browse designs" onCta={() => nav.root({ name: "feed" })} />
+        ? <Empty art="box" title="No orders yet." text="When you order something, you can follow it here from the print shop to your door." cta="Browse designs" onCta={() => nav.root({ name: "feed" })} />
         : <div className="col" style={{ gap: 10 }}>{orders.data.map((o) => <OrderRow key={o.id} o={o} onOpen={() => nav.go({ name: "order", id: o.id })} />)}</div>)}
       <BottomNav nav={nav} active="mine" />
     </div>
