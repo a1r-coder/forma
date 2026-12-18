@@ -2,7 +2,7 @@ import { Bot, InlineKeyboard, InputFile } from "grammy";
 import { config } from "./config.ts";
 import { store } from "./store.ts";
 import { catalogDesign } from "./catalog.ts";
-import { approveLogin } from "./admin.ts";
+import { approveLogin } from "./weblogin.ts";
 import type { Order, OrderStatus } from "../shared/types.ts";
 
 export const bot = config.botToken ? new Bot(config.botToken) : null;
@@ -12,7 +12,7 @@ export const stopBot = async () => {
   if (bot?.isRunning()) await bot.stop().catch(() => undefined);
 };
 
-const SHOP_NEXT: Partial<Record<OrderStatus, { status: OrderStatus; label: string }>> = {
+export const SHOP_NEXT: Partial<Record<OrderStatus, { status: OrderStatus; label: string }>> = {
   sent: { status: "printing", label: "Printing" },
   printing: { status: "delivering", label: "Out for delivery" },
   delivering: { status: "delivered", label: "Delivered" },
@@ -71,6 +71,26 @@ export async function notifyCustomer(o: Order) {
 }
 
 // Called once an order is paid: posts it to the print shop group with the print file.
+// Group buttons: the next status, and a link to the shop page for delivery details.
+function shopKeyboard(id: string, next?: OrderStatus) {
+  const kb = new InlineKeyboard();
+  const step = Object.values(SHOP_NEXT).find((s) => s!.status === next);
+  if (step) kb.text(`Mark ${step.label.toLowerCase()}`, `st:${id}:${step.status}`).row();
+  if (config.webAppUrl.startsWith("https://")) kb.url("Open shop page", `${config.webAppUrl}/shop/`);
+  return kb;
+}
+
+// Moves an order one step along (from the group buttons or the shop page) and tells the customer.
+// Only the next step is allowed, so the two places can't push an order backwards.
+export async function advanceOrder(id: string, status: string): Promise<{ order: Order } | { error: string }> {
+  const o = store.getOrder(id);
+  if (!o) return { error: "Order not found" };
+  if (SHOP_NEXT[o.status]?.status !== status) return { error: "Already updated" };
+  const updated = store.updateOrder(id, { status: status as OrderStatus })!;
+  await notifyCustomer(updated);
+  return { order: updated };
+}
+
 export async function sendToShop(o: Order) {
   store.updateOrder(o.id, { status: "sent" });
   const order = store.getOrder(o.id)!;
@@ -78,14 +98,14 @@ export async function sendToShop(o: Order) {
   if (!bot || !config.shopChatId) return;
   const design = store.getDesign(order.designId) ?? catalogDesign(order.designId);
   const variant = design?.variants.find((v) => v.key === order.variant);
+  // No customer details here: phone and address are only on the shop page.
   const caption = [
     `New order ${order.id}`,
     `${productName(order)} · ${order.size} · ${order.qty} pc`,
-    `Blank colour: ${variant?.garmentColor ?? "?"} · ${design?.brief.print === "No print" ? "No print (plain blank)" : "Print: chest, DTF"}`,
-    `Phone: ${order.phone ?? "-"}`,
-    `Address: ${order.address ?? "-"}`,
+    `Blank colour: ${variant?.garmentColor ?? "?"} · ${design?.brief.print === "No print" ? "No print (plain blank)" : "Print: DTF"}`,
+    `Delivery details are on the shop page.`,
   ].join("\n");
-  const kb = new InlineKeyboard().text("Mark printing", `st:${order.id}:printing`);
+  const kb = shopKeyboard(order.id, "printing");
   try {
     if (variant && design?.brief.print !== "No print") {
       await bot.api.sendDocument(config.shopChatId, new InputFile(Buffer.from(variant.svg), `${order.id}-${variant.key}.svg`), {
@@ -110,11 +130,12 @@ export function setupBot() {
     // Admin page login: the page's link opens the bot with /start login_<code>.
     // The reply says only whether it worked; no data is sent through Telegram.
     if (ctx.match.startsWith("login_") && ctx.from) {
-      const r = approveLogin(ctx.match.slice(6), ctx.from);
+      const { result, role } = approveLogin(ctx.match.slice(6), ctx.from);
+      const place = role === "shop" ? "the Forma shop page" : "Forma admin";
       await ctx.reply(
-        r === "ok" ? "You're logged in to Forma admin. Go back to your browser."
-          : r === "denied" ? "This Telegram account can't open Forma admin."
-          : "That login link has expired. Open the admin page again for a new one.",
+        result === "ok" ? `You're logged in to ${place}. Go back to your browser.`
+          : result === "denied" ? `This Telegram account can't open ${place}.`
+          : "That login link has expired. Open the page again for a new one.",
       );
       return;
     }
@@ -146,14 +167,10 @@ export function setupBot() {
   bot.callbackQuery(/^st:(F-\d+):(\w+)$/, async (ctx) => {
     if (String(ctx.chat?.id) !== config.shopChatId) return ctx.answerCallbackQuery();
     const [, id, status] = ctx.match;
-    const o = store.updateOrder(id, { status: status as OrderStatus });
-    if (!o) return ctx.answerCallbackQuery({ text: "Order not found" });
-    await notifyCustomer(o);
-    const next = SHOP_NEXT[o.status];
-    await ctx.editMessageReplyMarkup({
-      reply_markup: next ? new InlineKeyboard().text(`Mark ${next.label.toLowerCase()}`, `st:${o.id}:${next.status}`) : undefined,
-    });
-    await ctx.answerCallbackQuery({ text: `${o.id}: ${status}` });
+    const r = await advanceOrder(id, status);
+    const o = "order" in r ? r.order : store.getOrder(id);
+    if (o) await ctx.editMessageReplyMarkup({ reply_markup: shopKeyboard(o.id, SHOP_NEXT[o.status]?.status) }).catch(() => undefined);
+    await ctx.answerCallbackQuery({ text: "error" in r ? r.error : `${id}: ${status}` });
   });
 
   bot.catch((err) => console.error("bot error", err.message));

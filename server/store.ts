@@ -156,6 +156,10 @@ export const store = {
     data.orders.unshift(o);
     save();
   },
+  // Paid orders for the print shop, newest first.
+  shopOrders() {
+    return data.orders.filter((o) => o.status !== "awaiting_payment" && o.status !== "cancelled");
+  },
   getOrder(id: string) {
     return data.orders.find((o) => o.id === id);
   },

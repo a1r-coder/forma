@@ -9,6 +9,7 @@ import { store } from "./store.ts";
 import { requireUser } from "./auth.ts";
 import { generateDesigns, DesignError } from "./ai.ts";
 import { adminRouter } from "./admin.ts";
+import { shopRouter } from "./shop.ts";
 import { setupBot, sendToShop, createInvoiceLink, botUsername, stopBot } from "./bot.ts";
 import { BASICS, READY, catalogDesign } from "./catalog.ts";
 import { SIZES, type Design, type Order } from "../shared/types.ts";
@@ -166,6 +167,8 @@ api.get("/orders/:id", (req, res) => {
 app.use("/api", api);
 // The owner's statistics page, separate from the Mini App.
 app.use("/admin", adminRouter);
+// The print shop's page: orders with delivery details, separate from the Mini App.
+app.use("/shop", shopRouter);
 
 // Landing page for people who open the link outside Telegram.
 const landing = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "landing.html"), "utf8");
