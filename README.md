@@ -2,7 +2,7 @@
 
 **From imagination to product.** Describe or sketch something, let AI design it, then have it made and shipped to you.
 
-Built for the 0to1 hackathon.
+Built at the Zero to One AI hackathon (Founders Hub, Tashkent, 18–20 Dec 2026).
 
 ## The idea
 
@@ -13,23 +13,46 @@ Most AI design tools stop at a picture. Forma closes the loop: every design it g
 1. **Imagine**: describe an item ("a hoodie inspired by Andalusian tilework, muted sage") or upload a sketch.
 2. **Design**: AI writes a design brief and generates three versions you can refine by chatting.
 3. **Make it real**: see realistic product mockups plus an auto-generated tech pack (materials, print placement, colours, print-ready file).
-4. **Order & ship**: check out, and the order goes to a print-on-demand partner, with tracking.
+4. **Order & deliver**: pay with Click or Payme; the tech pack goes to a partner print shop in Tashkent, and the piece is delivered the next day.
 
-## Categories (MVP)
+## MVP scope
 
-- Clothing: tees, hoodies
-- Home goods: pillows, mugs, posters
-- Accessories: totes, phone cases
+- T-shirts and hoodies only
+- Single orders and team orders (one design, mixed sizes)
 
 ## Planned stack
 
 - Next.js web app
 - Claude for design briefs, edits and tech packs
-- An image-generation model for artwork
-- Print-on-demand API (e.g. Printful) for mockups and fulfilment
-- Stripe (test mode) for checkout
+- Higgsfield for artwork generation
+- Click / Payme for payments
+- A local Tashkent print shop (DTF printing) for fulfilment
 - Railway for deployment
 
-## Status
+## How it works
 
-Design phase: product screens are being designed before the build starts.
+- **Telegram Mini App** (`web/`): React screens built from the Forma design. Runs full screen inside Telegram.
+- **Server** (`server/`): one Node process that serves the app, the API and the Telegram bot.
+  - Checks every request's Telegram `initData` signature, so only real Telegram users can call the API.
+  - `ai.ts` asks Claude (`claude-opus-5-5`) for a design brief and three print-ready SVG artworks. `svg.ts` strips anything that isn't plain vector drawing.
+  - Payments use Telegram's built-in invoices with the Click or Payme provider token from BotFather. With no token set, the app uses clearly labelled test payments.
+  - Each paid order is posted to the print shop's Telegram group with the print file and buttons (Printing → Out for delivery → Delivered). Each tap messages the customer.
+  - Orders and designs are saved in `DATA_DIR/forma.json`.
+
+## Run locally
+
+```bash
+npm install
+cp .env.example .env   # fill in what you have
+npm run dev            # API on :3000, app on :5173
+```
+
+Outside Telegram the app uses a local test user, so you can click through it in a browser.
+
+## Deploy (Railway)
+
+1. Create the bot with @BotFather and copy its token.
+2. Deploy this repo on Railway. Build: `npm run build`, start: `npm start`. Add a volume at `/data` and set `DATA_DIR=/data`.
+3. Set the variables from `.env.example`, with `WEBAPP_URL` set to the Railway domain.
+4. In @BotFather, set the bot's Mini App / menu button URL to the same domain.
+5. Add the bot to the print shop's group, send any message, and set `SHOP_CHAT_ID` to that group's id. `/stats` in that group shows users, designs, paid orders and revenue.

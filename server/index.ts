@@ -1,0 +1,152 @@
+import express from "express";
+import path from "node:path";
+import crypto from "node:crypto";
+import { z } from "zod";
+import { config, demoPayments } from "./config.ts";
+import { store } from "./store.ts";
+import { requireUser } from "./auth.ts";
+import { generateDesigns, DesignError } from "./ai.ts";
+import { setupBot, sendToShop, createInvoiceLink } from "./bot.ts";
+import { SIZES, type Design, type Order } from "../shared/types.ts";
+
+const app = express();
+app.use(express.json({ limit: "64kb" }));
+
+const api = express.Router();
+api.use(requireUser);
+
+api.get("/me", (req, res) => {
+  res.json({ user: req.user, prices: config.prices, demoPayments: demoPayments() });
+});
+
+api.get("/feed", (_req, res) => {
+  res.json(store.feed().map(publicDesign));
+});
+
+// simple per-user limit so one person can't burn the AI budget
+const recent = new Map<number, number[]>();
+function allowGenerate(userId: number) {
+  const now = Date.now();
+  const list = (recent.get(userId) ?? []).filter((t) => now - t < 60 * 60 * 1000);
+  if (list.length >= 15) return false;
+  list.push(now);
+  recent.set(userId, list);
+  return true;
+}
+
+const CreateDesign = z.object({
+  prompt: z.string().trim().min(3).max(400),
+  product: z.enum(["tee", "hoodie"]),
+});
+api.post("/designs", async (req, res) => {
+  const body = CreateDesign.safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: "Describe your idea in a few words." });
+  if (!allowGenerate(req.user!.id)) return res.status(429).json({ error: "You've made a lot of designs this hour. Try again a bit later." });
+  try {
+    const out = await generateDesigns(body.data.prompt, body.data.product);
+    const design: Design = {
+      id: crypto.randomUUID().slice(0, 8),
+      userId: req.user!.id,
+      author: req.user!.first_name ?? "Someone",
+      prompt: body.data.prompt,
+      product: body.data.product,
+      brief: out.brief,
+      variants: out.variants,
+      createdAt: Date.now(),
+    };
+    store.addDesign(design);
+    res.json(design);
+  } catch (e) {
+    if (e instanceof DesignError) return res.status(422).json({ error: e.message });
+    console.error("generate", e);
+    res.status(502).json({ error: "Designing failed. Please try again." });
+  }
+});
+
+api.get("/designs/mine", (req, res) => res.json(store.designsBy(req.user!.id)));
+
+api.get("/designs/:id", (req, res) => {
+  const d = store.getDesign(req.params.id);
+  if (!d) return res.status(404).json({ error: "Design not found" });
+  res.json(d.userId === req.user!.id ? d : publicDesign(d));
+});
+
+const CreateOrder = z.object({
+  designId: z.string(),
+  variant: z.enum(["A", "B", "C"]),
+  size: z.enum(SIZES as [string, ...string[]]),
+  qty: z.number().int().min(1).max(50),
+  phone: z.string().trim().min(7).max(30),
+  address: z.string().trim().min(5).max(200),
+});
+api.post("/orders", async (req, res) => {
+  const body = CreateOrder.safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: "Add your phone and delivery address." });
+  const d = store.getDesign(body.data.designId);
+  if (!d || !d.variants.some((v) => v.key === body.data.variant)) return res.status(404).json({ error: "Design not found" });
+  const order: Order = {
+    id: store.nextOrderId(),
+    userId: req.user!.id,
+    designId: d.id,
+    variant: body.data.variant,
+    product: d.product,
+    size: body.data.size as Order["size"],
+    qty: body.data.qty,
+    amount: config.prices[d.product] * body.data.qty,
+    status: "awaiting_payment",
+    phone: body.data.phone,
+    address: body.data.address,
+    history: [{ status: "awaiting_payment", at: Date.now() }],
+    createdAt: Date.now(),
+  };
+  store.addOrder(order);
+  if (d.userId === req.user!.id) store.updateDesign(d.id, { chosen: body.data.variant });
+  let invoiceLink: string | null = null;
+  if (!demoPayments()) {
+    try {
+      invoiceLink = await createInvoiceLink(order, `Forma ${d.product === "hoodie" ? "hoodie" : "T-shirt"}`);
+    } catch (e) {
+      console.error("invoice", e);
+      return res.status(502).json({ error: "Payment is unavailable right now." });
+    }
+  }
+  res.json({ order, invoiceLink });
+});
+
+// Used only while no payment provider is set up (hackathon demo).
+api.post("/orders/:id/demo-pay", async (req, res) => {
+  if (!demoPayments()) return res.status(403).json({ error: "Demo payments are off." });
+  const o = store.getOrder(req.params.id);
+  if (!o || o.userId !== req.user!.id) return res.status(404).json({ error: "Order not found" });
+  if (o.status === "awaiting_payment") {
+    store.updateOrder(o.id, { status: "paid" });
+    await sendToShop(store.getOrder(o.id)!);
+  }
+  res.json(store.getOrder(o.id));
+});
+
+api.get("/orders", (req, res) => res.json(store.ordersBy(req.user!.id).map(withDesign)));
+api.get("/orders/:id", (req, res) => {
+  const o = store.getOrder(req.params.id);
+  if (!o || o.userId !== req.user!.id) return res.status(404).json({ error: "Order not found" });
+  res.json(withDesign(o));
+});
+
+app.use("/api", api);
+
+function publicDesign(d: Design) {
+  return { ...d, userId: 0 };
+}
+function withDesign(o: Order) {
+  const d = store.getDesign(o.designId);
+  return { ...o, design: d ? publicDesign(d) : null };
+}
+
+if (config.isProd) {
+  const dist = path.resolve("dist/web");
+  app.use(express.static(dist));
+  app.get(/^(?!\/api).*/, (_req, res) => res.sendFile(path.join(dist, "index.html")));
+}
+
+app.listen(config.port, () => console.log(`Forma API on :${config.port}`));
+setupBot();

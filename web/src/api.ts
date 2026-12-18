@@ -1,0 +1,30 @@
+import { tg } from "./tg";
+import type { Design, Order } from "../../shared/types";
+
+export type OrderWithDesign = Order & { design: Design | null };
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    ...init,
+    headers: { "content-type": "application/json", "x-telegram-init-data": tg?.initData ?? "", ...(init?.headers ?? {}) },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error ?? "Something went wrong. Please try again.");
+  return body as T;
+}
+
+export const api = {
+  me: () => call<{ user: { first_name?: string }; prices: { tee: number; hoodie: number }; demoPayments: boolean }>("/me"),
+  feed: () => call<Design[]>("/feed"),
+  myDesigns: () => call<Design[]>("/designs/mine"),
+  design: (id: string) => call<Design>(`/designs/${id}`),
+  createDesign: (prompt: string, product: "tee" | "hoodie") =>
+    call<Design>("/designs", { method: "POST", body: JSON.stringify({ prompt, product }) }),
+  createOrder: (b: { designId: string; variant: string; size: string; qty: number; phone: string; address: string }) =>
+    call<{ order: Order; invoiceLink: string | null }>("/orders", { method: "POST", body: JSON.stringify(b) }),
+  demoPay: (id: string) => call<Order>(`/orders/${id}/demo-pay`, { method: "POST" }),
+  orders: () => call<OrderWithDesign[]>("/orders"),
+  order: (id: string) => call<OrderWithDesign>(`/orders/${id}`),
+};
+
+export const fmt = (n: number) => n.toLocaleString("ru-RU").replace(/\u00a0/g, " ");
