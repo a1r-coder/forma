@@ -268,7 +268,7 @@ export function Feed({ nav }: { nav: Nav }) {
       <div className="row">
         <button className="circle" aria-label="Open menu" onClick={() => setMenu(true)}><Icon name="menu" /></button>
         <button className="search" onClick={() => nav.go({ name: "search" })}>
-          <span className="logo" style={{ fontSize: 24 }}>f</span>
+          <span className="logo search-f">f</span>
           <span className="muted" style={{ fontSize: 15 }}>Search designs</span>
         </button>
         <button className="circle" aria-label="My designs" onClick={() => nav.root({ name: "mine" })}><Icon name="bookmark" size={20} /></button>
@@ -342,7 +342,7 @@ export function Search({ nav }: { nav: Nav }) {
     <div className="screen">
       <div className="row">
         <div className="search" style={{ border: "1.5px solid var(--ink)", cursor: "text" }}>
-          <span className="logo" style={{ fontSize: 24 }} aria-hidden="true">f</span>
+          <span className="logo search-f" aria-hidden="true">f</span>
           <label htmlFor="q" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Search designs</label>
           <input id="q" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ikat, hoodie, mountains…" style={{ flex: 1, minWidth: 0, border: "none", background: "transparent", outline: "none", fontSize: 15 }} />
         </div>
