@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { api, fmt, session, type OrderWithDesign } from "./api";
+import { api, fmt, type OrderWithDesign } from "./api";
 import { tg, haptic, shareLink } from "./tg";
 import { Icon, Badge, Mockup, bgFor, blankName, placementLabel } from "./ui";
 import { SIZES, STATUS_STEPS, type Design, type Placement, type Product, type Size, type Variant } from "../../shared/types";
@@ -17,8 +17,7 @@ export type Route =
   | { name: "mine"; tab?: "designs" | "orders" }
   | { name: "detail"; design: Design }
   | { name: "search" }
-  | { name: "view3d"; design: Design; variant: Variant["key"] }
-  | { name: "admin" };
+  | { name: "view3d"; design: Design; variant: Variant["key"] };
 
 export interface Prefs {
   color?: string;
@@ -430,7 +429,6 @@ function Menu({ nav, onClose, closing }: { nav: Nav; onClose: () => void; closin
         <hr style={{ border: "none", borderTop: "1px solid var(--line)", margin: "8px 0" }} />
         <button className="item" onClick={() => go({ name: "mine", tab: "designs" }, true)}><span style={{ width: 30, display: "flex", justifyContent: "center" }}><Icon name="grid" /></span>{t("My designs")}</button>
         <button className="item" onClick={() => go({ name: "mine", tab: "orders" }, true)}><span style={{ width: 30, display: "flex", justifyContent: "center" }}><Icon name="box" /></span>{t("Orders")}</button>
-        {session.admin && <button className="item" onClick={() => go({ name: "admin" })}><span style={{ width: 30, display: "flex", justifyContent: "center" }}><Icon name="grid" /></span>Statistics</button>}
         <div className="row" role="group" aria-label={t("Language")} style={{ gap: 6, marginTop: 14 }}>
           {LANGS.map((l) => (
             <button key={l.key} className={`pill ${lang === l.key ? "on" : ""}`} aria-pressed={lang === l.key} style={{ height: 36, fontSize: 13 }} onClick={() => lang !== l.key && (haptic(), setLang(l.key))}>{l.label}</button>

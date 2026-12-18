@@ -119,6 +119,9 @@ export const store = {
       recentOrders: data.orders.slice(0, 8).map((o) => ({ id: o.id, status: o.status, amount: o.amount, product: o.product, size: o.size, qty: o.qty, by: names(o.userId), createdAt: o.createdAt })),
     };
   },
+  user(id: number) {
+    return data.users[id];
+  },
   userLang(id: number) {
     return data.users[id]?.lang;
   },
@@ -166,14 +169,5 @@ export const store = {
     Object.assign(o, patch);
     save();
     return o;
-  },
-  stats() {
-    const paid = data.orders.filter((o) => o.status !== "awaiting_payment" && o.status !== "cancelled");
-    return {
-      users: Object.keys(data.users).length,
-      designs: data.designs.length,
-      paidOrders: paid.length,
-      revenue: paid.reduce((s, o) => s + o.amount, 0),
-    };
   },
 };

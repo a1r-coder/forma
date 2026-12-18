@@ -1,11 +1,14 @@
 import express from "express";
 import path from "node:path";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 import { z } from "zod";
 import { config, demoPayments } from "./config.ts";
 import { store } from "./store.ts";
 import { requireUser } from "./auth.ts";
 import { generateDesigns, DesignError } from "./ai.ts";
+import { adminRouter } from "./admin.ts";
 import { setupBot, sendToShop, createInvoiceLink, botUsername, stopBot } from "./bot.ts";
 import { BASICS, READY, catalogDesign } from "./catalog.ts";
 import { SIZES, type Design, type Order } from "../shared/types.ts";
@@ -37,22 +40,15 @@ api.get("/search", (req, res) => {
 
 api.use(requireUser);
 
-const isAdmin = (id: number) => config.adminIds.includes(id) || (!config.isProd && id === 1);
-
 api.get("/me", (req, res) => {
-  res.json({ user: req.user, prices: config.prices, demoPayments: demoPayments(), admin: isAdmin(req.user!.id) });
+  res.json({ user: req.user, prices: config.prices, demoPayments: demoPayments() });
 });
 
 // The Mini App calls this once when it opens: the Telegram user is registered
 // (requireUser already saved them) and the visit is counted.
 api.post("/hello", (req, res) => {
   store.opened(req.user!.id);
-  res.json({ user: req.user, admin: isAdmin(req.user!.id) });
-});
-
-api.get("/admin/stats", (req, res) => {
-  if (!isAdmin(req.user!.id)) return res.status(403).json({ error: "Admins only." });
-  res.json(store.adminStats());
+  res.json({ ok: true });
 });
 
 
@@ -168,6 +164,12 @@ api.get("/orders/:id", (req, res) => {
 });
 
 app.use("/api", api);
+// The owner's statistics page, separate from the Mini App.
+app.use("/admin", adminRouter);
+
+// Landing page for people who open the link outside Telegram.
+const landing = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "landing.html"), "utf8");
+app.get("/welcome", (_req, res) => res.type("html").send(landing));
 
 function publicDesign(d: Design) {
   return { ...d, userId: 0 };

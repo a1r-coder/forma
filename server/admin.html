@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Forma admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@1,500&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+  :root { --ink: #0e0f10; --muted: #5f6368; --line: #e6e6e3; --bg: #fafaf8; --surface: #fff; --soft: #efefec; --blue: #2f5bff; --grey: #9aa0a6; color-scheme: light; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #f3f3f1; --muted: #a4a7ab; --line: #2a2b2f; --bg: #0b0b0c; --surface: #1a1b1e; --soft: #232428; --blue: #5c86ff; --grey: #6b7075; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .logo { font-family: "EB Garamond", Georgia, serif; font-style: italic; font-weight: 500; line-height: 1; letter-spacing: -1px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .num { font-variant-numeric: tabular-nums; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; }
+  .btn { height: 52px; padding: 0 22px; border: none; border-radius: 999px; background: var(--ink); color: var(--bg); font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none; }
+  .btn.light { background: var(--surface); color: var(--ink); border: 1px solid var(--line); height: 40px; padding: 0 16px; font-size: 14px; }
+  [hidden] { display: none !important; }
+
+  /* login */
+  .login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+  .login .card { width: min(420px, 100%); padding: 32px; display: flex; flex-direction: column; gap: 14px; }
+  .login h1 { margin: 8px 0 0; font-size: 26px; letter-spacing: -0.6px; }
+  .login p { margin: 0; }
+  .wait { display: flex; align-items: center; gap: 10px; }
+  .dot { width: 10px; height: 10px; border-radius: 999px; background: var(--blue); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+
+  /* dashboard */
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 24px 20px 64px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; flex-wrap: wrap; }
+  header .grow { flex: 1; }
+  .tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+  @media (max-width: 1100px) { .tiles { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 560px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+  .tile { padding: 16px 18px; display: flex; flex-direction: column; gap: 2px; }
+  .tile b { font-size: 30px; letter-spacing: -1px; }
+  .grid2 { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-top: 10px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+  @media (max-width: 900px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
+  .panel { padding: 18px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .panel h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); }
+  .chart { display: flex; align-items: flex-end; gap: 6px; height: 200px; }
+  .day { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; border: none; background: none; padding: 4px 0 0; border-radius: 8px; }
+  .day.on { background: var(--soft); }
+  .day .bars { flex: 1; display: flex; align-items: flex-end; justify-content: center; gap: 2px; }
+  .day .bars span { width: 26%; border-radius: 3px; }
+  .day small { font-size: 11px; color: var(--muted); }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .bar { display: flex; flex-direction: column; gap: 4px; }
+  .bar .row { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+  .track { height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; }
+  .track div { height: 100%; background: var(--blue); border-radius: 999px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 0 8px 8px 0; }
+  td { padding: 10px 8px 10px 0; border-top: 1px solid var(--line); vertical-align: top; }
+  td.wrap-text { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pill { display: inline-flex; height: 22px; padding: 0 9px; border-radius: 999px; background: var(--soft); font-size: 12px; font-weight: 600; align-items: center; white-space: nowrap; }
+  .pill.done { background: #e7f4ec; color: #1c6b3c; } .pill.live { background: #e8edff; color: #1f43d6; }
+  @media (prefers-color-scheme: dark) { .pill.done { background: #173a26; color: #8fd8aa; } .pill.live { background: #1c2650; color: #a9bcff; } }
+  .scrollx { overflow-x: auto; }
+  .empty { padding: 6px 0; }
+  .error { padding: 14px 16px; border-radius: 16px; background: #fdecea; color: #8a1c12; }
+</style>
+</head>
+<body>
+
+<main class="login" id="login" hidden>
+  <div class="card">
+    <span class="logo" style="font-size: 44px">forma</span>
+    <h1>Admin</h1>
+    <p class="muted">Log in with the Telegram account that runs Forma. Telegram opens the Forma bot: press Start there, then come back to this page.</p>
+    <a class="btn" id="tg" href="#" target="_blank" rel="noopener">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M21.4 4.3 2.9 11.4c-1.3.5-1.3 1.2-.2 1.6l4.7 1.5 1.8 5.6c.2.6.1.9.8.9.5 0 .7-.2 1-.5l2.3-2.2 4.8 3.5c.9.5 1.5.2 1.7-.8l3.1-14.7c.3-1.3-.5-1.9-1.5-1.4ZM8.9 14.1l9.2-5.8c.4-.3.8-.1.5.2l-7.9 7.1-.3 3.3-1.5-4.8Z"/></svg>
+      Log in with Telegram
+    </a>
+    <div class="wait small muted" id="waiting" hidden><span class="dot" aria-hidden="true"></span><span>Waiting for you to press Start in Telegram…</span></div>
+    <p class="small" id="loginMsg" role="status"></p>
+  </div>
+</main>
+
+<div class="wrap" id="dash" hidden>
+  <header>
+    <span class="logo" style="font-size: 36px">forma</span>
+    <span class="muted" style="font-weight: 600">Admin</span>
+    <span class="grow"></span>
+    <span class="small muted" id="who"></span>
+    <span class="small muted num" id="updated"></span>
+    <button class="btn light" id="refresh">Refresh</button>
+    <button class="btn light" id="logout">Log out</button>
+  </header>
+  <div class="error" id="err" role="alert" hidden></div>
+  <section class="tiles" id="tiles" aria-label="Totals"></section>
+  <div class="grid2">
+    <section class="card panel">
+      <h2>Last 14 days</h2>
+      <div class="row small" style="display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap">
+        <b id="dayTitle"></b><span class="muted num" id="dayInfo"></span>
+      </div>
+      <div class="chart" id="chart" role="group" aria-label="New users, designs and paid orders per day"></div>
+      <div class="legend small muted">
+        <span><i style="background: var(--grey)"></i>New users</span>
+        <span><i style="background: var(--blue)"></i>Designs</span>
+        <span><i style="background: var(--ink)"></i>Paid orders</span>
+      </div>
+    </section>
+    <section class="card panel">
+      <h2>Funnel</h2>
+      <div id="funnel" style="display:flex; flex-direction:column; gap:12px"></div>
+      <h2 style="margin-top: 8px">Languages</h2>
+      <div id="langs" style="display:flex; flex-direction:column; gap:12px"></div>
+    </section>
+  </div>
+  <div class="grid3">
+    <section class="card panel"><h2>Orders by status</h2><div id="status" style="display:flex; flex-direction:column; gap:12px"></div></section>
+    <section class="card panel"><h2>Paid orders by product</h2><div id="product" style="display:flex; flex-direction:column; gap:12px"></div></section>
+    <section class="card panel"><h2>Activity</h2><div id="activity" style="display:flex; flex-direction:column; gap:12px"></div></section>
+  </div>
+  <section class="card panel" style="margin-top: 10px"><h2>Newest users</h2><div class="scrollx"><table id="users"></table></div></section>
+  <div class="grid2" style="grid-template-columns: 1fr 1fr">
+    <section class="card panel"><h2>Latest designs</h2><div class="scrollx"><table id="designs"></table></div></section>
+    <section class="card panel"><h2>Latest orders</h2><div class="scrollx"><table id="orders"></table></div></section>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmt = (n) => Number(n || 0).toLocaleString("ru-RU").replace(/\u00a0/g, " ");
+  const ago = (t) => {
+    if (!t) return "—";
+    const m = Math.round((Date.now() - t) / 60000);
+    if (m < 1) return "just now";
+    if (m < 60) return m + " min ago";
+    const h = Math.round(m / 60);
+    return h < 24 ? h + " h ago" : Math.round(h / 24) + " d ago";
+  };
+  const STATUS = { awaiting_payment: "Awaiting payment", paid: "Paid", sent: "At print shop", printing: "Printing", delivering: "Out for delivery", delivered: "Delivered", cancelled: "Cancelled" };
+  const LANG = { en: "English", ru: "Русский", uz: "O'zbekcha", "?": "Unknown" };
+  const product = (p) => (p === "hoodie" ? "Hoodie" : "T-shirt");
+  const get = (url, opts) => fetch(url, { credentials: "same-origin", ...opts }).then(async (r) => ({ ok: r.ok, status: r.status, body: await r.json().catch(() => ({})) }));
+
+  /* ---------- login through the Telegram bot ---------- */
+  let polling = null;
+  async function startLogin() {
+    $("login").hidden = false; $("dash").hidden = true;
+    const r = await get("login", { method: "POST" });
+    const { code, link, dev } = r.body;
+    const a = $("tg");
+    a.href = link || "#";
+    a.onclick = () => { $("waiting").hidden = false; $("loginMsg").textContent = ""; poll(code); };
+    if (!link && !dev) $("loginMsg").textContent = "The Telegram bot isn't running right now.";
+  }
+  function poll(code) {
+    clearInterval(polling);
+    polling = setInterval(async () => {
+      const r = await get("login/" + code);
+      const s = r.body.status;
+      if (s === "ok") { clearInterval(polling); $("waiting").hidden = true; showDashboard(); }
+      else if (s === "denied") { clearInterval(polling); $("waiting").hidden = true; $("loginMsg").textContent = "That Telegram account isn't an admin of Forma."; }
+      else if (s === "expired") { clearInterval(polling); $("waiting").hidden = true; $("loginMsg").textContent = "The login link expired. Press the button again."; startLogin(); }
+    }, 2000);
+  }
+
+  /* ---------- dashboard ---------- */
+  const bar = (label, n, max) => `<div class="bar"><div class="row"><span>${esc(label)}</span><b class="num">${fmt(n)}</b></div><div class="track"><div style="width:${max ? (n / max) * 100 : 0}%"></div></div></div>`;
+  const bars = (rows) => {
+    if (!rows.length) return `<p class="muted small empty">Nothing yet.</p>`;
+    const max = Math.max(...rows.map((r) => r[1]), 1);
+    return rows.map(([l, n]) => bar(l, n, max)).join("");
+  };
+  const table = (head, rows) => rows.length
+    ? `<thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.join("")}</tr>`).join("")}</tbody>`
+    : `<tbody><tr><td class="muted small" style="border:none">Nothing yet.</td></tr></tbody>`;
+  const td = (v, cls = "") => `<td class="${cls}">${v}</td>`;
+  const pill = (s) => `<span class="pill ${s === "delivered" ? "done" : s === "awaiting_payment" || s === "cancelled" ? "" : "live"}">${esc(STATUS[s] || s)}</span>`;
+
+  let focus = 13;
+  let data = null;
+  function drawChart() {
+    const days = data.daily;
+    const max = Math.max(1, ...days.flatMap((d) => [d.users, d.designs, d.orders]));
+    $("chart").innerHTML = days.map((d, i) => {
+      const date = new Date(d.day + "T12:00:00");
+      const h = (n) => `height:${(n / max) * 100}%;min-height:${n ? 3 : 0}px`;
+      return `<button class="day ${i === focus ? "on" : ""}" data-i="${i}" aria-label="${date.toDateString()}: ${d.users} new users, ${d.designs} designs, ${d.orders} paid orders">
+        <span class="bars"><span style="background:var(--grey);${h(d.users)}"></span><span style="background:var(--blue);${h(d.designs)}"></span><span style="background:var(--ink);${h(d.orders)}"></span></span>
+        <small>${date.getDate()}</small></button>`;
+    }).join("");
+    const f = days[focus];
+    $("dayTitle").textContent = new Date(f.day + "T12:00:00").toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+    $("dayInfo").textContent = `${f.users} new users · ${f.designs} designs · ${f.orders} paid · ${fmt(f.revenue)} so'm`;
+    $("chart").querySelectorAll(".day").forEach((b) => (b.onclick = () => { focus = Number(b.dataset.i); drawChart(); }));
+  }
+
+  function render(d) {
+    data = d;
+    const t = d.totals;
+    const tile = (label, value, sub) => `<div class="card tile"><span class="small muted">${label}</span><b class="num">${value}</b><span class="small muted">${sub || "&nbsp;"}</span></div>`;
+    $("tiles").innerHTML = [
+      tile("Users", fmt(t.users), `+${fmt(t.newUsers7d)} this week`),
+      tile("Active today", fmt(t.active24h), `${fmt(t.active7d)} this week`),
+      tile("App opens", fmt(t.opens)),
+      tile("Designs", fmt(t.designs), `${fmt(t.designs24h)} today`),
+      tile("Paid orders", fmt(t.paidOrders), `${fmt(t.orders)} started`),
+      tile("Revenue, so'm", fmt(t.revenue), t.avgOrder ? `avg ${fmt(t.avgOrder)}` : ""),
+    ].join("");
+    drawChart();
+    $("funnel").innerHTML = bars([["Opened the app", d.funnel.users], ["Made a design", d.funnel.designers], ["Paid for an order", d.funnel.buyers]]);
+    $("langs").innerHTML = bars(Object.entries(d.langs).sort((a, b) => b[1] - a[1]).map(([k, n]) => [LANG[k] || k, n]));
+    $("status").innerHTML = bars(Object.entries(d.byStatus).map(([k, n]) => [STATUS[k] || k, n]));
+    $("product").innerHTML = bars(Object.entries(d.byProduct).map(([k, n]) => [product(k), n]));
+    const conv = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "—");
+    $("activity").innerHTML = bars([["Active this week", t.active7d], ["New this week", t.newUsers7d]]) +
+      `<p class="small muted" style="margin:0">Design rate ${conv(d.funnel.designers, d.funnel.users)} · Buy rate ${conv(d.funnel.buyers, d.funnel.designers)}</p>`;
+    $("users").innerHTML = table(["Name", "Language", "Joined", "Last seen", "Opens"], d.recentUsers.map((u) => [
+      td(`${esc(u.name)}${u.username ? ` <span class="muted">@${esc(u.username)}</span>` : ""}`),
+      td(esc(LANG[(u.lang || "?").slice(0, 2)] || u.lang)), td(ago(u.firstSeen), "muted"), td(ago(u.lastSeen), "muted"), td(fmt(u.opens), "num"),
+    ]));
+    $("designs").innerHTML = table(["Idea", "Product", "By", "When"], d.recentDesigns.map((x) => [
+      td(esc(x.prompt), "wrap-text"), td(product(x.product)), td(esc(x.by)), td(ago(x.createdAt), "muted"),
+    ]));
+    $("orders").innerHTML = table(["Order", "Status", "Item", "Amount", "When"], d.recentOrders.map((o) => [
+      td(`<b>${esc(o.id)}</b><br><span class="small muted">${esc(o.by)}</span>`), td(pill(o.status)), td(`${product(o.product)} ${esc(o.size)} × ${o.qty}`),
+      td(`${fmt(o.amount)} so'm`, "num"), td(ago(o.createdAt), "muted"),
+    ]));
+    $("updated").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  }
+
+  let timer = null;
+  async function load() {
+    const r = await get("stats");
+    if (r.status === 401) { clearInterval(timer); return startLogin(); }
+    $("err").hidden = r.ok;
+    if (!r.ok) { $("err").textContent = r.body.error || "Couldn't load the statistics."; return; }
+    render(r.body);
+  }
+  async function showDashboard() {
+    const me = await get("me");
+    if (!me.ok) return startLogin();
+    $("who").textContent = me.body.username ? "@" + me.body.username : me.body.name;
+    $("login").hidden = true; $("dash").hidden = false;
+    await load();
+    clearInterval(timer);
+    timer = setInterval(load, 20000);
+  }
+  $("refresh").onclick = load;
+  $("logout").onclick = async () => { await get("logout", { method: "POST" }); clearInterval(timer); startLogin(); };
+
+  // Relative URLs need the trailing slash: /admin → /admin/
+  if (!location.pathname.endsWith("/")) location.replace(location.pathname + "/" + location.search);
+  else showDashboard();
+})();
+</script>
+</body>
+</html>

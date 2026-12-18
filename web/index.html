@@ -5,6 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <title>Forma</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script>
+      // Outside Telegram, the bare address shows the landing page; links with
+      // a query (?browse=1, ?order=…) still open the app in the browser.
+      if (!(window.Telegram && Telegram.WebApp && Telegram.WebApp.initData) && !location.hash.includes("tgWebAppData") && location.pathname === "/" && !location.search) location.replace("/welcome");
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@1,500&family=Inter:wght@400;500;600;700&display=swap" />
   </head>

@@ -2,6 +2,7 @@ import { Bot, InlineKeyboard, InputFile } from "grammy";
 import { config } from "./config.ts";
 import { store } from "./store.ts";
 import { catalogDesign } from "./catalog.ts";
+import { approveLogin } from "./admin.ts";
 import type { Order, OrderStatus } from "../shared/types.ts";
 
 export const bot = config.botToken ? new Bot(config.botToken) : null;
@@ -106,6 +107,17 @@ export function setupBot() {
   }
 
   bot.command("start", async (ctx) => {
+    // Admin page login: the page's link opens the bot with /start login_<code>.
+    // The reply says only whether it worked; no data is sent through Telegram.
+    if (ctx.match.startsWith("login_") && ctx.from) {
+      const r = approveLogin(ctx.match.slice(6), ctx.from);
+      await ctx.reply(
+        r === "ok" ? "You're logged in to Forma admin. Go back to your browser."
+          : r === "denied" ? "This Telegram account can't open Forma admin."
+          : "That login link has expired. Open the admin page again for a new one.",
+      );
+      return;
+    }
     if (ctx.from) store.touchUser(ctx.from);
     const l = langOf(store.userLang(ctx.from?.id ?? 0) ?? ctx.from?.language_code);
     await ctx.reply(TEXT[l].start, { reply_markup: openButton(TEXT[l].design) });
@@ -114,12 +126,6 @@ export function setupBot() {
   // Tells anyone their Telegram id, so the owner can put theirs in ADMIN_IDS.
   bot.command("id", async (ctx) => {
     if (ctx.from) await ctx.reply(`Your Telegram id: ${ctx.from.id}`);
-  });
-
-  bot.command("stats", async (ctx) => {
-    if (String(ctx.chat.id) !== config.shopChatId) return;
-    const s = store.stats();
-    await ctx.reply(`Users ${s.users} · Designs ${s.designs} · Paid orders ${s.paidOrders} · Revenue ${s.revenue.toLocaleString("ru-RU")} so'm`);
   });
 
   // Payments through Telegram: approve if the order still waits for payment.
