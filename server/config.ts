@@ -1,6 +1,8 @@
 export const config = {
   botToken: process.env.BOT_TOKEN ?? "",
-  webAppUrl: process.env.WEBAPP_URL ?? "",
+  // Railway gives every service with a domain RAILWAY_PUBLIC_DOMAIN, so WEBAPP_URL is optional there.
+  webAppUrl:
+    process.env.WEBAPP_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : ""),
   providerToken: process.env.PAYMENT_PROVIDER_TOKEN ?? "",
   shopChatId: process.env.SHOP_CHAT_ID ?? "",
   dataDir: process.env.DATA_DIR ?? "./data",

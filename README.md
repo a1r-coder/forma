@@ -53,6 +53,6 @@ Outside Telegram the app uses a local test user, so you can click through it in 
 
 1. Create the bot with @BotFather and copy its token.
 2. Deploy this repo on Railway. Build: `npm run build`, start: `npm start`. Add a volume at `/data` and set `DATA_DIR=/data`.
-3. Set the variables from `.env.example`, with `WEBAPP_URL` set to the Railway domain.
-4. In @BotFather, set the bot's Mini App / menu button URL to the same domain.
+3. Set the variables from `.env.example`. `WEBAPP_URL` defaults to the Railway domain.
+4. On start the bot sets its own menu button (opens the Mini App), commands and description. To open Forma from a link like `t.me/<bot>/app`, also add a Mini App in @BotFather (`/newapp`) with the same domain.
 5. Add the bot to the print shop's group, send any message, and set `SHOP_CHAT_ID` to that group's id. `/stats` in that group shows users, designs, paid orders and revenue.

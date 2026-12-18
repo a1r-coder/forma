@@ -118,7 +118,41 @@ export function setupBot() {
   });
 
   bot.catch((err) => console.error("bot error", err.message));
-  void bot.start({ onStart: (me) => ((username = me.username ?? ""), console.log(`Bot @${me.username} is running`)) });
+  void bot.start({
+    onStart: (me) => {
+      username = me.username ?? "";
+      console.log(`Bot @${me.username} is running`);
+      void configureBotProfile();
+    },
+  });
+}
+
+// Sets the chat menu button, commands and descriptions, so nothing has to be done by hand in @BotFather.
+async function configureBotProfile() {
+  if (!bot) return;
+  const steps: [string, () => Promise<unknown>][] = [
+    ["commands", () => bot.api.setMyCommands([{ command: "start", description: "Open Forma" }])],
+    [
+      "short description",
+      () => bot.api.setMyShortDescription("Describe a T-shirt or hoodie. AI designs it, Tashkent prints it, next-day delivery."),
+    ],
+    [
+      "description",
+      () =>
+        bot.api.setMyDescription(
+          "Forma turns a few words into a print-ready T-shirt or hoodie. Pick one of three designs, pay with Click or Payme, and a print shop in Tashkent delivers it the next day.",
+        ),
+    ],
+  ];
+  if (config.webAppUrl.startsWith("https://")) {
+    steps.push([
+      "menu button",
+      () => bot.api.setChatMenuButton({ menu_button: { type: "web_app", text: "Open", web_app: { url: config.webAppUrl } } }),
+    ]);
+  } else {
+    console.warn("WEBAPP_URL is not an https URL: the bot's menu button was not set.");
+  }
+  for (const [name, run] of steps) await run().catch((e) => console.error(`bot ${name}`, (e as Error).message));
 }
 
 export async function createInvoiceLink(o: Order, title: string) {
