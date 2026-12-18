@@ -70,11 +70,31 @@ function useLoad<T>(key: string, fn: () => Promise<T>) {
 /* ---------- pull to refresh ---------- */
 const PULL_TRIGGER = 72;
 function Pull({ onRefresh, children }: { onRefresh: () => Promise<unknown>; children: React.ReactNode }) {
-  const [pull, setPull] = useState(0);
+  // The finger moves the page and the spinner directly (no React render per frame);
+  // state only changes when the refresh starts or ends.
   const [busy, setBusy] = useState(false);
   const from = useRef<number | null>(null);
+  const pull = useRef(0);
   const box = useRef<HTMLDivElement>(null);
+  const ring = useRef<HTMLDivElement>(null);
+  const arrow = useRef<HTMLSpanElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const scroller = () => box.current?.closest(".scroller") as HTMLElement | null;
+  const paint = (y: number, animate: boolean) => {
+    pull.current = y;
+    const k = Math.min(1, y / PULL_TRIGGER);
+    const t = animate ? "transform .3s var(--ease), opacity .2s" : "none";
+    if (ring.current) {
+      ring.current.style.transition = t;
+      ring.current.style.opacity = y > 6 || busy ? "1" : "0";
+      ring.current.style.transform = `translate3d(0,${y - 46}px,0) scale(${0.6 + 0.4 * k})`;
+    }
+    if (arrow.current) arrow.current.style.transform = `rotate(${k * 180}deg)`;
+    if (content.current) {
+      content.current.style.transition = animate ? "transform .3s var(--ease)" : "none";
+      content.current.style.transform = y ? `translate3d(0,${y}px,0)` : "";
+    }
+  };
   const onStart = (e: React.TouchEvent) => {
     if (busy || (scroller()?.scrollTop ?? 0) > 0) return;
     from.current = e.touches[0].clientY;
@@ -82,35 +102,31 @@ function Pull({ onRefresh, children }: { onRefresh: () => Promise<unknown>; chil
   const onMove = (e: React.TouchEvent) => {
     if (from.current === null) return;
     const dy = e.touches[0].clientY - from.current;
-    if (dy <= 0) return setPull(0);
-    const eased = Math.min(130, dy * 0.5); // resistance, like iOS
-    if (eased >= PULL_TRIGGER && pull < PULL_TRIGGER) haptic();
-    setPull(eased);
+    const eased = dy <= 0 ? 0 : Math.min(130, dy * 0.5); // resistance, like iOS
+    if (eased >= PULL_TRIGGER && pull.current < PULL_TRIGGER) haptic();
+    paint(eased, false);
   };
   const onEnd = async () => {
     if (from.current === null) return;
     from.current = null;
-    if (pull < PULL_TRIGGER) return setPull(0);
+    if (pull.current < PULL_TRIGGER) return paint(0, true);
     setBusy(true);
-    setPull(56);
+    paint(56, true);
     try {
       await Promise.all([onRefresh(), new Promise((r) => setTimeout(r, 600))]);
     } finally {
       setBusy(false);
-      setPull(0);
+      paint(0, true);
     }
   };
-  const progress = Math.min(1, pull / PULL_TRIGGER);
-  const moving = from.current !== null;
   return (
     <div ref={box} onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onEnd} style={{ position: "relative" }}>
-      <div aria-hidden={!busy} role={busy ? "status" : undefined} aria-label={busy ? "Refreshing" : undefined}
+      <div ref={ring} aria-hidden={!busy} role={busy ? "status" : undefined} aria-label={busy ? "Refreshing" : undefined}
         style={{ position: "absolute", left: "50%", top: 0, width: 40, height: 40, marginLeft: -20, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center",
-          background: "var(--glass)", border: "1px solid var(--nav-border)", boxShadow: "var(--glass-shadow)", color: "var(--ink)",
-          opacity: pull > 6 || busy ? 1 : 0, transform: `translateY(${pull - 46}px) scale(${0.6 + 0.4 * progress})`, transition: moving ? "none" : "transform .3s var(--ease), opacity .2s" }}>
-        {busy ? <span className="spin-ring" /> : <span style={{ display: "flex", transform: `rotate(${progress * 180}deg)` }}><Icon name="up" size={18} stroke={2.2} /></span>}
+          background: "var(--glass)", border: "1px solid var(--nav-border)", boxShadow: "var(--glass-shadow)", color: "var(--ink)", opacity: busy ? 1 : 0, transform: busy ? "translate3d(0,10px,0)" : "translate3d(0,-46px,0) scale(.6)", willChange: "transform" }}>
+        {busy ? <span className="spin-ring" /> : <span ref={arrow} style={{ display: "flex" }}><Icon name="up" size={18} stroke={2.2} /></span>}
       </div>
-      <div style={{ transform: `translateY(${pull}px)`, transition: moving ? "none" : "transform .3s var(--ease)" }}>{children}</div>
+      <div ref={content}>{children}</div>
     </div>
   );
 }
@@ -155,7 +171,7 @@ function Tile({ d, onOpen, i }: { d: Design; onOpen: (from: Rect) => void; i: nu
   const v = pickVariant(d);
   const heights = [236, 200, 250, 210, 262, 216];
   return (
-    <button className="tile rise" onClick={(e) => onOpen(rectOf(e.currentTarget))} style={{ height: heights[i % heights.length], background: bgFor(v.garmentColor), animationDelay: `${i * 60}ms` }} aria-label={`${v.name} ${productLabel(d.product)}`}>
+    <button className="tile rise" data-tile={d.id} onClick={(e) => onOpen(rectOf(e.currentTarget))} style={{ height: heights[i % heights.length], background: bgFor(v.garmentColor), animationDelay: `${i * 60}ms` }} aria-label={`${v.name} ${productLabel(d.product)}`}>
       <div style={{ width: "74%", marginBottom: 30 }}><Mockup product={d.product} variant={v} /></div>
       <span className="name glasschip">{v.name}</span>
     </button>
@@ -609,7 +625,7 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
       {!chatting && (
         <>
           <div className="col create-hero" style={{ alignItems: "center", textAlign: "center", gap: 10, marginTop: 56 }}>
-            <span aria-hidden="true" className="logo" style={{ width: 112, height: 112, borderRadius: 32, background: "var(--soft)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 88, color: "color-mix(in srgb, var(--ink) 18%, transparent)" }}>f</span>
+            <span aria-hidden="true" className="logo" style={{ width: 112, height: 112, borderRadius: 32, background: "var(--soft)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 72, color: "color-mix(in srgb, var(--ink) 18%, transparent)" }}><span className="f-glyph">f</span></span>
             <h1 style={{ margin: "12px 0 0", fontSize: 24, fontWeight: 600, letterSpacing: -0.4, color: "var(--text2)" }}>Turn your ideas into clothes</h1>
             <p className="muted" style={{ margin: 0, fontSize: 15 }}>Printed in Tashkent, at your door tomorrow</p>
           </div>
@@ -671,27 +687,55 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
   );
 }
 
+// Playful status words while Forma works, the way Claude shows "Thinking…".
+const WHIMSY = [
+  "Vibing", "Sketching", "Moodboarding", "Fit-maxxing", "Drip-checking", "Doodling", "Cooking", "Riffing",
+  "Ink-mixing", "Stitching", "Tailoring", "Colour-matching", "Pattern-hunting", "Noodling", "Manifesting",
+  "Steaming", "Thread-counting", "Pinning", "Measuring twice", "Squinting", "Remixing", "Fabric-whispering",
+];
+const pickWord = (not?: string) => {
+  let w = not;
+  while (w === not) w = WHIMSY[Math.floor(Math.random() * WHIMSY.length)];
+  return w!;
+};
+
+function Whimsy({ step }: { step: string }) {
+  const [word, setWord] = useState(() => pickWord());
+  const [secs, setSecs] = useState(0);
+  useEffect(() => {
+    const t0 = Date.now();
+    const tick = setInterval(() => setSecs(Math.floor((Date.now() - t0) / 1000)), 1000);
+    const swap = setInterval(() => setWord((w) => pickWord(w)), 2600);
+    return () => (clearInterval(tick), clearInterval(swap));
+  }, []);
+  return (
+    <div className="col" style={{ gap: 4 }} role="status" aria-live="off">
+      <div className="row" style={{ gap: 8, fontSize: 15 }}>
+        <svg className="whimsy-mark" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" strokeWidth="2.6" strokeLinecap="round">
+          <path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" />
+        </svg>
+        <span key={word} className="whimsy-word" style={{ fontWeight: 600 }}>{word}…</span>
+        <span className="muted small" style={{ fontVariantNumeric: "tabular-nums" }}>{secs}s</span>
+      </div>
+      <span className="small muted" style={{ paddingLeft: 24 }}>{step}</span>
+    </div>
+  );
+}
+
 // One reply from Forma: steps while drawing, then the three designs.
 function AiReply({ m, nav, onRetry }: { m: Extract<Msg, { role: "ai" }>; nav: Nav; onRetry: () => void }) {
   const [sel, setSel] = useState<Variant["key"]>("A");
   const head = (
     <div className="row" style={{ gap: 8 }}>
-      <span aria-hidden="true" className="logo" style={{ width: 28, height: 28, borderRadius: 9, background: "var(--ink)", color: "var(--on-ink)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20 }}>f</span>
-      <span style={{ fontWeight: 600, fontSize: 14 }}>Forma</span>
+      <span aria-hidden="true" className="logo" style={{ width: 28, height: 28, borderRadius: 9, background: "var(--ink)", color: "var(--on-ink)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20 }}><span className="f-glyph">f</span></span>
+      <span style={{ fontWeight: 600, fontSize: 14 }}>Forma Studio AI</span>
     </div>
   );
   if (m.status === "working") {
     return (
       <div className="col msg-in" style={{ gap: 10 }}>
         {head}
-        <ol className="col" style={{ listStyle: "none", margin: 0, padding: 0, gap: 8 }}>
-          {CHAT_STEPS.slice(0, m.step + 1).map((s, i) => (
-            <li key={s} className="row msg-in" style={{ gap: 10, fontSize: 14, color: i < m.step ? "var(--muted)" : "var(--ink)", fontWeight: i === m.step ? 600 : 400 }}>
-              {i < m.step ? <Icon name="check" size={16} stroke={2.4} /> : <span className="pulse" style={{ width: 16, height: 16, borderRadius: 999, background: "var(--blue)" }} />}
-              {s}{i === m.step ? "…" : ""}
-            </li>
-          ))}
-        </ol>
+        <Whimsy step={CHAT_STEPS[Math.min(m.step, CHAT_STEPS.length - 1)]} />
         <div className="row" style={{ gap: 8 }}>{[0, 1, 2].map((i) => <div key={i} className="shimmer grow" style={{ height: 120, borderRadius: 18, animationDelay: `${i * 150}ms` }} />)}</div>
       </div>
     );
@@ -1190,14 +1234,21 @@ export function View3D({ nav, design, variant }: { nav: Nav; design: Design; var
   const v = design.variants.find((x) => x.key === variant) ?? design.variants[0];
   const me = useLoad("me", api.me);
   const [auto, setAuto] = useState(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const [angle, setAngle] = useState(0);
+  // The angle lives in a ref and is written straight to the turntable, so turning
+  // never re-renders the two garment drawings.
+  const angle = useRef(0);
+  const spinner = useRef<HTMLDivElement>(null);
+  const turn = (a: number) => {
+    angle.current = a;
+    if (spinner.current) spinner.current.style.transform = `rotateY(${a}deg)`;
+  };
   const dragFrom = useRef<{ x: number; a: number } | null>(null);
   useEffect(() => {
     if (!auto) return;
     let raf = 0;
     let last = performance.now();
     const step = (t: number) => {
-      setAngle((a) => (a + (t - last) * 0.04) % 360);
+      turn((angle.current + (t - last) * 0.04) % 360);
       last = t;
       raf = requestAnimationFrame(step);
     };
@@ -1217,14 +1268,14 @@ export function View3D({ nav, design, variant }: { nav: Nav; design: Design; var
         style={{ alignItems: "center", justifyContent: "center", touchAction: "pan-y", cursor: "grab" }}
         onPointerDown={(e) => {
           setAuto(false);
-          dragFrom.current = { x: e.clientX, a: angle };
+          dragFrom.current = { x: e.clientX, a: angle.current };
           (e.target as Element).setPointerCapture?.(e.pointerId);
         }}
-        onPointerMove={(e) => dragFrom.current && setAngle(dragFrom.current.a + (e.clientX - dragFrom.current.x) * 0.8)}
+        onPointerMove={(e) => dragFrom.current && turn(dragFrom.current.a + (e.clientX - dragFrom.current.x) * 0.8)}
         onPointerUp={() => (dragFrom.current = null)}
       >
         <div style={{ perspective: 1100, width: 260, height: 260 }}>
-          <div style={{ position: "relative", width: "100%", height: "100%", transformStyle: "preserve-3d", transform: `rotateY(${angle}deg)` }}>
+          <div ref={spinner} style={{ position: "relative", width: "100%", height: "100%", transformStyle: "preserve-3d", transform: "rotateY(0deg)", willChange: "transform" }}>
             <div style={face("front")}><Mockup product={design.product} variant={v} side="front" /></div>
             <div style={face("back")}><Mockup product={design.product} variant={v} side="back" /></div>
           </div>
@@ -1235,8 +1286,8 @@ export function View3D({ nav, design, variant }: { nav: Nav; design: Design; var
       <div className="col" style={{ gap: 12 }}>
         <div className="glasschip row" style={{ alignSelf: "center", padding: 4, gap: 4 }}>
           <button aria-pressed={auto} onClick={() => setAuto(!auto)} style={{ height: 40, padding: "0 16px", borderRadius: 999, border: "none", background: auto ? "var(--ink)" : "transparent", color: auto ? "var(--bg)" : "var(--ink)", fontWeight: 600, cursor: "pointer" }}>Auto-turn</button>
-          <button onClick={() => (setAuto(false), setAngle(0))} style={{ height: 40, padding: "0 16px", borderRadius: 999, border: "none", background: "transparent", color: "var(--ink)", fontWeight: 500, cursor: "pointer" }}>Front</button>
-          <button onClick={() => (setAuto(false), setAngle(180))} style={{ height: 40, padding: "0 16px", borderRadius: 999, border: "none", background: "transparent", color: "var(--ink)", fontWeight: 500, cursor: "pointer" }}>Back</button>
+          <button onClick={() => (setAuto(false), turn(0))} style={{ height: 40, padding: "0 16px", borderRadius: 999, border: "none", background: "transparent", color: "var(--ink)", fontWeight: 500, cursor: "pointer" }}>Front</button>
+          <button onClick={() => (setAuto(false), turn(180))} style={{ height: 40, padding: "0 16px", borderRadius: 999, border: "none", background: "transparent", color: "var(--ink)", fontWeight: 500, cursor: "pointer" }}>Back</button>
         </div>
         <div className="card row" style={{ gap: 8, padding: "10px 10px 10px 16px", borderRadius: 26 }}>
           <div className="col grow">
