@@ -82,7 +82,10 @@ const jsonSchema = {
 
 export class DesignError extends Error {}
 
-export async function generateDesigns(prompt: string, product: Product, prefs: { color?: string; placement?: string } = {}) {
+const LANGUAGE: Record<string, string> = { ru: "Russian", uz: "Uzbek in Latin script" };
+
+export async function generateDesigns(prompt: string, product: Product, prefs: { color?: string; placement?: string } = {}, lang?: string) {
+  const language = LANGUAGE[lang?.slice(0, 2) ?? ""];
   const response = await client.beta.messages.create({
     model: "claude-opus-5-5",
     max_tokens: 16000,
@@ -97,6 +100,7 @@ export async function generateDesigns(prompt: string, product: Product, prefs: {
           `Product: ${product === "hoodie" ? "hoodie" : "T-shirt"}`,
           prefs.color ? `Blank colour: ${prefs.color} for every version` : "",
           prefs.placement ? `Placement: ${prefs.placement} for every version` : "",
+          language ? `Write every name, description, palette and motif in ${language}. Keep "print" in English (e.g. "DTF · 2 colours"). Text inside the artwork stays as the person asked.` : "",
           `Idea: ${prompt}`,
         ].filter(Boolean).join("\n"),
       },

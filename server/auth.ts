@@ -8,6 +8,7 @@ export interface TgUser {
   first_name?: string;
   last_name?: string;
   username?: string;
+  language_code?: string;
 }
 
 // Checks Telegram Mini App initData as described in Telegram's docs:
@@ -46,7 +47,8 @@ export function requireUser(req: Request, res: Response, next: NextFunction) {
   // Local development outside Telegram: a fixed test user, never in production.
   if (!user && !config.isProd && !initData) user = { id: 1, first_name: "Dev", username: "dev" };
   if (!user) return res.status(401).json({ error: "Open Forma from Telegram." });
-  store.touchUser(user);
+  // The app sends the language the person picked; fall back to Telegram's.
+  store.touchUser(user, req.header("x-forma-lang") || undefined);
   req.user = user;
   next();
 }

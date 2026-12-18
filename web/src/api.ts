@@ -1,4 +1,5 @@
 import { tg } from "./tg";
+import { t, lang } from "./i18n";
 import type { Design, Order } from "../../shared/types";
 
 export type OrderWithDesign = Order & { design: Design | null };
@@ -6,10 +7,10 @@ export type OrderWithDesign = Order & { design: Design | null };
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
     ...init,
-    headers: { "content-type": "application/json", "x-telegram-init-data": tg?.initData ?? "", ...(init?.headers ?? {}) },
+    headers: { "content-type": "application/json", "x-telegram-init-data": tg?.initData ?? "", "x-forma-lang": lang, ...(init?.headers ?? {}) },
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error ?? "Something went wrong. Please try again.");
+  if (!res.ok) throw new Error(t(body.error ?? "Something went wrong. Please try again."));
   return body as T;
 }
 

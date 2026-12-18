@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react";
 import type { Product, Variant } from "../../shared/types";
+import { t, productLabel } from "./i18n";
 
 const P: Record<string, ReactNode> = {
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
@@ -138,7 +139,7 @@ export function Mockup({ product, variant, label, side = "front" }: { product: P
   const back = side === "back";
   const edge = document.documentElement.dataset.theme === "dark" ? "rgba(255,255,255,0.22)" : "rgba(0,0,0,0.08)";
   return (
-    <svg role="img" aria-label={label ?? `${product === "hoodie" ? "Hoodie" : "T-shirt"}, ${back ? "back" : "front"}: ${variant.name}`} viewBox="0 0 300 300" style={{ width: "100%", height: "auto", display: "block", overflow: "visible" }}>
+    <svg role="img" aria-label={label ?? `${productLabel(product)}, ${t(back ? "back" : "front")}: ${t(variant.name)}`} viewBox="0 0 300 300" style={{ width: "100%", height: "auto", display: "block", overflow: "visible" }}>
       <defs>
         <linearGradient id={`s${id}`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#fff" stopOpacity={light ? 0 : 0.08} />

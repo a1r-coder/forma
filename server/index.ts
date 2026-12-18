@@ -64,7 +64,7 @@ api.post("/designs", async (req, res) => {
   if (!body.success) return res.status(400).json({ error: "Describe your idea in a few words." });
   if (!allowGenerate(req.user!.id)) return res.status(429).json({ error: "You've made a lot of designs this hour. Try again a bit later." });
   try {
-    const out = await generateDesigns(body.data.prompt, body.data.product, { color: body.data.color, placement: body.data.placement });
+    const out = await generateDesigns(body.data.prompt, body.data.product, { color: body.data.color, placement: body.data.placement }, store.userLang(req.user!.id));
     const design: Design = {
       id: crypto.randomUUID().slice(0, 8),
       userId: req.user!.id,

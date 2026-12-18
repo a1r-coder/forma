@@ -19,7 +19,7 @@ interface WebApp {
   openTelegramLink?(url: string): void;
   BackButton?: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
   HapticFeedback?: { impactOccurred(s: "light" | "medium" | "soft"): void; notificationOccurred(s: "success" | "error"): void };
-  initDataUnsafe?: { start_param?: string; user?: { first_name?: string } };
+  initDataUnsafe?: { start_param?: string; user?: { first_name?: string; language_code?: string } };
 }
 declare global {
   interface Window {

@@ -5,6 +5,7 @@ import { tg, haptic, shareLink } from "./tg";
 import { Icon, Badge, Mockup, bgFor, blankName, placementLabel } from "./ui";
 import { SIZES, STATUS_STEPS, type Design, type Placement, type Product, type Size, type Variant } from "../../shared/types";
 import { Sheet, toast } from "./overlay";
+import { t, lang, setLang, LANGS, WHIMSY, productWord, productLabel } from "./i18n";
 
 export type Route =
   | { name: "feed" }
@@ -33,8 +34,6 @@ export interface Nav {
 }
 
 const pickVariant = (d: Design) => d.variants.find((v) => v.key === d.chosen) ?? d.variants[0];
-const productLabel = (p: Product) => (p === "hoodie" ? "Hoodie" : "T-shirt");
-const productWord = (p: Product) => (p === "hoodie" ? "hoodie" : "T-shirt");
 
 const cache = new Map<string, unknown>();
 
@@ -121,7 +120,7 @@ function Pull({ onRefresh, children }: { onRefresh: () => Promise<unknown>; chil
   };
   return (
     <div ref={box} onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onEnd} style={{ position: "relative" }}>
-      <div ref={ring} aria-hidden={!busy} role={busy ? "status" : undefined} aria-label={busy ? "Refreshing" : undefined}
+      <div ref={ring} aria-hidden={!busy} role={busy ? "status" : undefined} aria-label={busy ? t("Refreshing") : undefined}
         style={{ position: "absolute", left: "50%", top: 0, width: 40, height: 40, marginLeft: -20, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center",
           background: "var(--glass)", border: "1px solid var(--nav-border)", boxShadow: "var(--glass-shadow)", color: "var(--ink)", opacity: busy ? 1 : 0, transform: busy ? "translate3d(0,10px,0)" : "translate3d(0,-46px,0) scale(.6)", willChange: "transform" }}>
         {busy ? <span className="spin-ring" /> : <span ref={arrow} style={{ display: "flex" }}><Icon name="up" size={18} stroke={2.2} /></span>}
@@ -142,12 +141,12 @@ export function BottomNav({ nav, active, compact = false }: { nav: Nav; active: 
     return () => cancelAnimationFrame(r);
   }, [active]);
   const tabs = [
-    { key: "home" as const, label: "Home", icon: "home", go: () => nav.root({ name: "feed" }) },
-    { key: "mine" as const, label: "My designs", icon: "grid", go: () => nav.root({ name: "mine" }) },
+    { key: "home" as const, label: t("Home"), icon: "home", go: () => nav.root({ name: "feed" }) },
+    { key: "mine" as const, label: t("My designs"), icon: "grid", go: () => nav.root({ name: "mine" }) },
   ];
   return (
     <>
-      <nav className={`nav ${compact ? "compact" : ""}`} aria-label="Main">
+      <nav className={`nav ${compact ? "compact" : ""}`} aria-label={t("Main")}>
         <span className="nav-pill" aria-hidden="true" style={{ transform: compact ? "none" : `translateX(${tabs.findIndex((t) => t.key === at) * 96}px)` }} />
         {tabs.map((t) => (
           <button key={t.key} className={active === t.key ? "on" : ""} aria-current={active === t.key ? "page" : undefined} onClick={t.go}>
@@ -155,7 +154,7 @@ export function BottomNav({ nav, active, compact = false }: { nav: Nav; active: 
           </button>
         ))}
       </nav>
-      <button className={`fab ${compact ? "compact" : ""}`} aria-label="Create a design" onClick={() => nav.present({ name: "create" })}>
+      <button className={`fab ${compact ? "compact" : ""}`} aria-label={t("Create a design")} onClick={() => nav.present({ name: "create" })}>
         <Icon name="plus" size={28} stroke={2.2} />
       </button>
     </>
@@ -171,9 +170,9 @@ function Tile({ d, onOpen, i }: { d: Design; onOpen: (from: Rect) => void; i: nu
   const v = pickVariant(d);
   const heights = [236, 200, 250, 210, 262, 216];
   return (
-    <button className="tile rise" data-tile={d.id} onClick={(e) => onOpen(rectOf(e.currentTarget))} style={{ height: heights[i % heights.length], background: bgFor(v.garmentColor), animationDelay: `${i * 60}ms` }} aria-label={`${v.name} ${productLabel(d.product)}`}>
+    <button className="tile rise" data-tile={d.id} onClick={(e) => onOpen(rectOf(e.currentTarget))} style={{ height: heights[i % heights.length], background: bgFor(v.garmentColor), animationDelay: `${i * 60}ms` }} aria-label={`${t(v.name)} ${productLabel(d.product)}`}>
       <div style={{ width: "74%", marginBottom: 30 }}><Mockup product={d.product} variant={v} /></div>
-      <span className="name glasschip">{v.name}</span>
+      <span className="name glasschip">{t(v.name)}</span>
     </button>
   );
 }
@@ -195,16 +194,16 @@ function Masonry({ items, onOpen }: { items: Design[]; onOpen: (d: Design, from:
 function Basics({ items, onOpen }: { items: Design[]; onOpen: (d: Design) => void }) {
   return (
     <div className="col" style={{ gap: 10 }}>
-      <h2 className="label" style={{ margin: "4px 4px 0" }}>Basics · plain, no print</h2>
+      <h2 className="label" style={{ margin: "4px 4px 0" }}>{t("Basics · plain, no print")}</h2>
       <div className="row stagger" style={{ gap: 8 }}>
         {items.map((d) => (
-          <button key={d.id} className="tile grow" onClick={() => onOpen(d)} style={{ height: 168, background: "var(--soft)", flexDirection: "column", gap: 6 }} aria-label={`Classic ${productWord(d.product)}, plain`}>
+          <button key={d.id} className="tile grow" onClick={() => onOpen(d)} style={{ height: 168, background: "var(--soft)", flexDirection: "column", gap: 6 }} aria-label={`${d.product === "hoodie" ? t("Classic hoodie") : t("Classic T-shirt")}, ${t("plain")}`}>
             <div className="row" style={{ gap: 0, width: "88%", justifyContent: "center" }}>
               {d.variants.map((v, i) => (
                 <div key={v.key} style={{ width: "40%", marginLeft: i ? "-14%" : 0, position: "relative", zIndex: 3 - i }}><Mockup product={d.product} variant={v} /></div>
               ))}
             </div>
-            <span style={{ fontSize: 13, fontWeight: 600 }}>Classic {productWord(d.product)}</span>
+            <span style={{ fontSize: 13, fontWeight: 600 }}>{d.product === "hoodie" ? t("Classic hoodie") : t("Classic T-shirt")}</span>
             <span className="row" style={{ gap: 4 }}>{d.variants.map((v) => <span key={v.key} style={{ width: 10, height: 10, borderRadius: 999, background: v.garmentColor, border: "1px solid rgba(128,128,128,.45)" }} />)}</span>
           </button>
         ))}
@@ -216,7 +215,7 @@ function Basics({ items, onOpen }: { items: Design[]; onOpen: (d: Design) => voi
 function Skeleton() {
   const l = [236, 196, 250], r = [262, 216, 204];
   return (
-    <div className="masonry" aria-busy="true" aria-label="Loading designs">
+    <div className="masonry" aria-busy="true" aria-label={t("Loading designs")}>
       {[l, r].map((c, ci) => (
         <div key={ci}>{c.map((h, i) => <div key={i} className="shimmer" style={{ height: h, borderRadius: 22, animationDelay: `${(i * 2 + ci) * 120}ms` }} />)}</div>
       ))}
@@ -229,21 +228,21 @@ const NEEDS_TELEGRAM = "Open Forma from Telegram.";
 // A full error state in the same style as the empty states: what happened, what to do.
 function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
   const cfg = useLoad("public-config", api.publicConfig);
-  if (message === NEEDS_TELEGRAM) {
+  if (message === t(NEEDS_TELEGRAM)) {
     const bot = cfg.data?.bot;
     return (
       <div className="col rise" style={{ padding: "32px 6px 0", gap: 8 }}>
-        <h1 className="h1" style={{ fontSize: 28, letterSpacing: -1 }}>Open Forma in Telegram.</h1>
-        <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>Designing and ordering happen inside Telegram, so we know who you are and where to deliver.</p>
-        {bot && <a className="btn" href={`https://t.me/${bot}`} style={{ marginTop: 14, height: 52, alignSelf: "flex-start", fontSize: 15 }}>Open in Telegram</a>}
+        <h1 className="h1" style={{ fontSize: 28, letterSpacing: -1 }}>{t("Open Forma in Telegram.")}</h1>
+        <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{t("Designing and ordering happen inside Telegram, so we know who you are and where to deliver.")}</p>
+        {bot && <a className="btn" href={`https://t.me/${bot}`} style={{ marginTop: 14, height: 52, alignSelf: "flex-start", fontSize: 15 }}>{t("Open in Telegram")}</a>}
       </div>
     );
   }
   return (
     <div className="col rise" style={{ padding: "32px 6px 0", gap: 8 }}>
-      <h1 className="h1" style={{ fontSize: 28, letterSpacing: -1 }}>Couldn't load this.</h1>
-      <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{message === "Something went wrong. Please try again." ? "Check your connection and try again." : message}</p>
-      <button className="btn" style={{ marginTop: 14, height: 52, alignSelf: "flex-start", fontSize: 15 }} onClick={onRetry}>Try again</button>
+      <h1 className="h1" style={{ fontSize: 28, letterSpacing: -1 }}>{t("Couldn't load this.")}</h1>
+      <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{message === t("Something went wrong. Please try again.") ? t("Check your connection and try again.") : message}</p>
+      <button className="btn" style={{ marginTop: 14, height: 52, alignSelf: "flex-start", fontSize: 15 }} onClick={onRetry}>{t("Try again")}</button>
     </div>
   );
 }
@@ -274,11 +273,11 @@ function Starters({ nav }: { nav: Nav }) {
   return (
     <div className="col stagger" style={{ gap: 8, marginTop: 24 }}>
       {STARTERS.map((st) => (
-        <button key={st.prompt} className="card row" style={{ gap: 14, padding: "10px 14px 10px 10px", borderRadius: 20, textAlign: "left", cursor: "pointer", width: "100%" }} onClick={() => nav.present({ name: "create", prompt: st.prompt, product: st.product })}>
+        <button key={st.prompt} className="card row" style={{ gap: 14, padding: "10px 14px 10px 10px", borderRadius: 20, textAlign: "left", cursor: "pointer", width: "100%" }} onClick={() => nav.present({ name: "create", prompt: t(st.prompt), product: st.product })}>
           <span style={{ width: 64, height: 64, flex: "none", borderRadius: 14, background: bgFor(st.v.garmentColor), display: "flex", alignItems: "center", justifyContent: "center" }}>
             <span style={{ width: 52 }}><Mockup product={st.product} variant={st.v} /></span>
           </span>
-          <span className="grow" style={{ fontSize: 15, lineHeight: 1.35 }}>{st.prompt}</span>
+          <span className="grow" style={{ fontSize: 15, lineHeight: 1.35 }}>{t(st.prompt)}</span>
           <span style={{ color: "#9a9da1" }}><Icon name="chev" size={18} stroke={2} /></span>
         </button>
       ))}
@@ -295,13 +294,13 @@ const HOW = [
 function HowOrdersMove() {
   return (
     <div className="col" style={{ gap: 14, margin: "28px 6px 0" }}>
-      <span className="label">How an order moves</span>
+      <span className="label">{t("How an order moves")}</span>
       <ol className="col stagger" style={{ listStyle: "none", margin: 0, padding: 0, gap: 14 }}>
-        {HOW.map(([t, d], i) => (
-          <li key={t} className="row" style={{ position: "relative", gap: 14, alignItems: "flex-start" }}>
+        {HOW.map(([title, d], i) => (
+          <li key={title} className="row" style={{ position: "relative", gap: 14, alignItems: "flex-start" }}>
             {i < HOW.length - 1 && <span aria-hidden="true" style={{ position: "absolute", left: 7, top: 22, bottom: -14, width: 2, background: "var(--line)" }} />}
             <span aria-hidden="true" style={{ width: 16, height: 16, marginTop: 3, flex: "none", borderRadius: 999, border: "2px solid #c9cbc5", background: "var(--bg)" }} />
-            <div className="col"><span style={{ fontSize: 15, fontWeight: 500 }}>{t}</span><span className="small muted">{d}</span></div>
+            <div className="col"><span style={{ fontSize: 15, fontWeight: 500 }}>{t(title)}</span><span className="small muted">{t(d)}</span></div>
           </li>
         ))}
       </ol>
@@ -366,21 +365,21 @@ export function Feed({ nav }: { nav: Nav }) {
     <div ref={root}>
       <header className={`topbar ${small ? "compact" : ""}`}>
         <div className={`collapse ${searching ? "gone" : ""}`}>
-          <button className="circle" aria-label="Open menu" tabIndex={searching ? -1 : 0} onClick={openMenu}><Icon name="menu" /></button>
+          <button className="circle" aria-label={t("Open menu")} tabIndex={searching ? -1 : 0} onClick={openMenu}><Icon name="menu" /></button>
         </div>
         <span className="topbar-gap" />
         <label className={`search ${searching ? "active" : ""}`} onClick={() => !searching && startSearch()}>
           <span className="logo search-f" aria-hidden="true">f</span>
           <span className="search-icon" aria-hidden="true"><Icon name="search" size={20} stroke={2} /></span>
-          <span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Search designs</span>
-          <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => setSearching(true)} placeholder="Search designs" enterKeyHint="search" tabIndex={small ? -1 : 0}
+          <span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{t("Search designs")}</span>
+          <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => setSearching(true)} placeholder={t("Search designs")} enterKeyHint="search" tabIndex={small ? -1 : 0}
             style={{ flex: 1, minWidth: 0, border: "none", background: "transparent", outline: "none", color: "var(--ink)", padding: 0 }} />
         </label>
         <div className={`collapse ${searching ? "gone" : ""}`}>
-          <button className="circle" aria-label="My designs" tabIndex={searching ? -1 : 0} onClick={() => nav.root({ name: "mine" })}><Icon name="bookmark" size={20} /></button>
+          <button className="circle" aria-label={t("My designs")} tabIndex={searching ? -1 : 0} onClick={() => nav.root({ name: "mine" })}><Icon name="bookmark" size={20} /></button>
         </div>
         <div className={`collapse ${searching ? "" : "gone"}`}>
-          <button className="circle" aria-label="Close search" tabIndex={searching ? 0 : -1} onClick={cancel}><Icon name="close" size={20} /></button>
+          <button className="circle" aria-label={t("Close search")} tabIndex={searching ? 0 : -1} onClick={cancel}><Icon name="close" size={20} /></button>
         </div>
       </header>
       <div className="screen" style={{ paddingTop: "calc(var(--top) + 64px)" }}>
@@ -392,16 +391,16 @@ export function Feed({ nav }: { nav: Nav }) {
               <div className="chips" style={{ margin: "2px -12px 12px" }}>
                 {(["all", "hoodie", "tee"] as const).map((c) => (
                   <button key={c} className={`pill ${chip === c ? "on" : ""}`} aria-pressed={chip === c} onClick={() => setChip(c)}>
-                    {c === "all" ? "All" : c === "hoodie" ? "Hoodies" : "Tees"}
+                    {t(c === "all" ? "All" : c === "hoodie" ? "Hoodies" : "Tees")}
                   </button>
                 ))}
               </div>
               {error && <ErrorState message={error} onRetry={reload} />}
               {!data && !error && <Skeleton />}
               {data && basics.length > 0 && <Basics items={basics} onOpen={(d) => nav.go({ name: "make", design: d, variant: "A" })} />}
-              {data && items.length > 0 && <h2 className="label" style={{ margin: "20px 4px 10px" }}>Ready to wear · tap to order or remix</h2>}
+              {data && items.length > 0 && <h2 className="label" style={{ margin: "20px 4px 10px" }}>{t("Ready to wear · tap to order or remix")}</h2>}
               {data && items.length === 0 && (
-                <Empty title="Be the first." text="Pick an idea to start from, or describe your own." cta="Describe your own" onCta={() => nav.present({ name: "create" })}><Starters nav={nav} /></Empty>
+                <Empty title={t("Be the first.")} text={t("Pick an idea to start from, or describe your own.")} cta={t("Describe your own")} onCta={() => nav.present({ name: "create" })}><Starters nav={nav} /></Empty>
               )}
               {data && items.length > 0 && <Masonry items={items} onOpen={(d, from) => nav.go({ name: "detail", design: d }, from)} />}
             </Pull>
@@ -415,26 +414,31 @@ export function Feed({ nav }: { nav: Nav }) {
 }
 
 function Menu({ nav, onClose, closing }: { nav: Nav; onClose: () => void; closing: boolean }) {
-  const name = tg?.initDataUnsafe?.user?.first_name ?? "Guest";
+  const name = tg?.initDataUnsafe?.user?.first_name ?? t("Guest");
   const go = (r: Route, root = false) => {
     onClose();
     setTimeout(() => (root ? nav.root(r) : r.name === "create" ? nav.present(r) : nav.go(r)), 200);
   };
   return createPortal(
     <>
-      <button className={`drawer-catch ${closing ? "out" : ""}`} aria-label="Close menu" onClick={onClose} />
-      <aside className={`drawer ${closing ? "out" : ""}`} aria-label="Menu">
+      <button className={`drawer-catch ${closing ? "out" : ""}`} aria-label={t("Close menu")} onClick={onClose} />
+      <aside className={`drawer ${closing ? "out" : ""}`} aria-label={t("Menu")}>
         <div className="logo" style={{ fontSize: 46, letterSpacing: -1, marginBottom: 14 }}>forma</div>
-        <button className="item" onClick={() => go({ name: "create", product: "tee" })}><Badge kind="tee" />Design a T-shirt</button>
-        <button className="item" onClick={() => go({ name: "create", product: "hoodie" })}><Badge kind="hoodie" />Design a hoodie</button>
+        <button className="item" onClick={() => go({ name: "create", product: "tee" })}><Badge kind="tee" />{t("Design a T-shirt")}</button>
+        <button className="item" onClick={() => go({ name: "create", product: "hoodie" })}><Badge kind="hoodie" />{t("Design a hoodie")}</button>
         <hr style={{ border: "none", borderTop: "1px solid var(--line)", margin: "8px 0" }} />
-        <button className="item" onClick={() => go({ name: "mine", tab: "designs" }, true)}><span style={{ width: 30, display: "flex", justifyContent: "center" }}><Icon name="grid" /></span>My designs</button>
-        <button className="item" onClick={() => go({ name: "mine", tab: "orders" }, true)}><span style={{ width: 30, display: "flex", justifyContent: "center" }}><Icon name="box" /></span>Orders</button>
+        <button className="item" onClick={() => go({ name: "mine", tab: "designs" }, true)}><span style={{ width: 30, display: "flex", justifyContent: "center" }}><Icon name="grid" /></span>{t("My designs")}</button>
+        <button className="item" onClick={() => go({ name: "mine", tab: "orders" }, true)}><span style={{ width: 30, display: "flex", justifyContent: "center" }}><Icon name="box" /></span>{t("Orders")}</button>
+        <div className="row" role="group" aria-label={t("Language")} style={{ gap: 6, marginTop: 14 }}>
+          {LANGS.map((l) => (
+            <button key={l.key} className={`pill ${lang === l.key ? "on" : ""}`} aria-pressed={lang === l.key} style={{ height: 36, fontSize: 13 }} onClick={() => lang !== l.key && (haptic(), setLang(l.key))}>{l.label}</button>
+          ))}
+        </div>
         <div style={{ marginTop: "auto", borderTop: "1px solid var(--line)", paddingTop: 16 }} className="row">
           <span style={{ width: 40, height: 40, borderRadius: 999, background: "var(--ink)", color: "var(--on-ink)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 600 }}>{name[0]}</span>
           <div className="col grow">
             <span style={{ fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{name}</span>
-            <span className="small muted">via Telegram</span>
+            <span className="small muted">{t("via Telegram")}</span>
           </div>
         </div>
       </aside>
@@ -448,12 +452,12 @@ function SearchStart({ nav }: { nav: Nav }) {
   const feed = useLoad("feed", api.feed);
   const forYou = (feed.data?.designs ?? []).slice(0, 8);
   const tools: { label: string; kind: Product; go: () => void }[] = [
-    { label: "Design a hoodie", kind: "hoodie", go: () => nav.present({ name: "create", product: "hoodie" }) },
-    { label: "Design a T-shirt", kind: "tee", go: () => nav.present({ name: "create", product: "tee" }) },
+    { label: t("Design a hoodie"), kind: "hoodie", go: () => nav.present({ name: "create", product: "hoodie" }) },
+    { label: t("Design a T-shirt"), kind: "tee", go: () => nav.present({ name: "create", product: "tee" }) },
   ];
   return (
     <div className="col" style={{ gap: 10 }}>
-      <span className="label" style={{ margin: "6px 4px 0" }}>Quick start</span>
+      <span className="label" style={{ margin: "6px 4px 0" }}>{t("Quick start")}</span>
       <div className="chips stagger">
         {tools.map((t) => (
           <button key={t.label} className="pill" style={{ height: 52, padding: "0 16px 0 10px", fontSize: 14, fontWeight: 500, borderRadius: 18 }} onClick={t.go}>
@@ -463,7 +467,7 @@ function SearchStart({ nav }: { nav: Nav }) {
       </div>
       {forYou.length > 0 && (
         <>
-          <span className="label" style={{ margin: "14px 4px 0" }}>For you</span>
+          <span className="label" style={{ margin: "14px 4px 0" }}>{t("For you")}</span>
           <Masonry items={forYou} onOpen={(d, from) => nav.go({ name: "detail", design: d }, from)} />
         </>
       )}
@@ -488,20 +492,20 @@ function SearchBody({ q, setQ, nav }: { q: string; setQ: (v: string) => void; na
       {!term && <SearchStart nav={nav} />}
       {term && results && results.length > 0 && (
         <>
-          <p className="label" style={{ margin: "18px 4px 10px" }}>{results.length} {results.length === 1 ? "design" : "designs"}{busy ? " · updating…" : ""}</p>
+          <p className="label" style={{ margin: "18px 4px 10px" }}>{t(results.length === 1 ? "{n} design" : "{n} designs", { n: results.length })}{busy ? t(" · updating…") : ""}</p>
           <Masonry items={results} onOpen={(d, from) => nav.go({ name: "detail", design: d }, from)} />
         </>
       )}
       {term && results && results.length === 0 && !busy && (
         <div className="col rise" style={{ padding: "32px 0 0" }}>
           <div className="col" style={{ gap: 8, padding: "0 6px" }}>
-            <h1 className="h1" style={{ fontSize: 26, letterSpacing: -1 }}>No one has made a "{term}" yet.</h1>
-            <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>Forma can draw it for you: three versions, ready to print.</p>
+            <h1 className="h1" style={{ fontSize: 26, letterSpacing: -1 }}>{t("No one has made a \"{term}\" yet.", { term })}</h1>
+            <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{t("Forma can draw it for you: three versions, ready to print.")}</p>
           </div>
-          <button className="btn" style={{ marginTop: 20, marginLeft: 6, height: 52, alignSelf: "flex-start", fontSize: 15 }} onClick={() => nav.present({ name: "create", prompt: term })}>Design it</button>
-          <span className="label" style={{ margin: "36px 6px 10px" }}>Or browse</span>
+          <button className="btn" style={{ marginTop: 20, marginLeft: 6, height: 52, alignSelf: "flex-start", fontSize: 15 }} onClick={() => nav.present({ name: "create", prompt: term })}>{t("Design it")}</button>
+          <span className="label" style={{ margin: "36px 6px 10px" }}>{t("Or browse")}</span>
           <div className="row" style={{ flexWrap: "wrap", gap: 6, padding: "0 6px" }}>
-            {["Hoodie", "Tee", "Ikat", "Minimal"].map((x) => <button key={x} className="pill" style={{ height: 40, fontSize: 14 }} onClick={() => setQ(x)}>{x}</button>)}
+            {["Hoodie", "Tee", "Ikat", "Minimal"].map((x) => <button key={x} className="pill" style={{ height: 40, fontSize: 14 }} onClick={() => setQ(x)}>{t(x)}</button>)}
           </div>
         </div>
       )}
@@ -516,10 +520,10 @@ export function Search({ nav }: { nav: Nav }) {
       <div className="row">
         <label className="search active">
           <span className="logo search-f" aria-hidden="true">f</span>
-          <span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Search designs</span>
-          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search designs" enterKeyHint="search" style={{ flex: 1, minWidth: 0, border: "none", background: "transparent", outline: "none", color: "var(--ink)", padding: 0 }} />
+          <span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{t("Search designs")}</span>
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search designs")} enterKeyHint="search" style={{ flex: 1, minWidth: 0, border: "none", background: "transparent", outline: "none", color: "var(--ink)", padding: 0 }} />
         </label>
-        <button className="circle" aria-label="Close search" onClick={nav.back}><Icon name="close" size={20} /></button>
+        <button className="circle" aria-label={t("Close search")} onClick={nav.back}><Icon name="close" size={20} /></button>
       </div>
       <SearchBody q={q} setQ={setQ} nav={nav} />
     </div>
@@ -584,8 +588,8 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
 
   const send = () => {
     const text = prompt.trim();
-    if (text.length < 3) return toast("Write your idea first");
-    if (busy) return toast("Still drawing the last one");
+    if (text.length < 3) return toast(t("Write your idea first"));
+    if (busy) return toast(t("Still drawing the last one"));
     haptic();
     // a follow-up refines the last design; the first message starts a new one
     const req = lastDesign
@@ -602,20 +606,20 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
     run(m.request, m.id);
   };
 
-  const colourName = BLANK_COLOURS.find((c) => c.hex === prefs.color)?.name;
+  const colourName = ((n) => n && t(n))(BLANK_COLOURS.find((c) => c.hex === prefs.color)?.name);
   return (
     <div className="screen" style={{ minHeight: "100%", display: "flex", flexDirection: "column", paddingBottom: "calc(var(--bottom) + 170px)" }}>
       <div className="row chat-head" style={{ justifyContent: "center" }}>
         <button className="search" style={{ flex: "none", fontWeight: 600, padding: "0 14px 0 8px", cursor: "pointer" }} aria-expanded={open} onClick={() => !chatting && setOpen(!open)}>
-          <Badge kind={lastDesign?.product ?? product} />{chatting ? "Studio" : `Design a ${product === "hoodie" ? "hoodie" : "T-shirt"}`}{!chatting && <Icon name="down" size={16} stroke={2} />}
+          <Badge kind={lastDesign?.product ?? product} />{chatting ? t("Studio") : t(product === "hoodie" ? "Design a hoodie" : "Design a T-shirt")}{!chatting && <Icon name="down" size={16} stroke={2} />}
         </button>
-        <button className="circle" style={{ position: "absolute", right: 12 }} aria-label="Close" onClick={nav.back}><Icon name="close" size={20} /></button>
+        <button className="circle" style={{ position: "absolute", right: 12 }} aria-label={t("Close")} onClick={nav.back}><Icon name="close" size={20} /></button>
         {open && (
           <div className="card drop" style={{ position: "absolute", top: "calc(var(--top) + 64px)", zIndex: 5, width: 280, padding: 8, boxShadow: "0 20px 50px rgba(0,0,0,.16)" }}>
             {(["tee", "hoodie"] as Product[]).map((p) => (
               <button key={p} className="row" style={{ width: "100%", minHeight: 48, padding: "0 12px", border: "none", background: "none", cursor: "pointer", fontSize: 16, color: "var(--ink)" }} onClick={() => (setProduct(p), setOpen(false))}>
                 <span style={{ width: 18 }}>{product === p && <Icon name="check" size={18} stroke={2.2} />}</span>
-                <Badge kind={p} />Design a {p === "hoodie" ? "hoodie" : "T-shirt"}
+                <Badge kind={p} />{t(p === "hoodie" ? "Design a hoodie" : "Design a T-shirt")}
               </button>
             ))}
           </div>
@@ -626,13 +630,13 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
         <>
           <div className="col create-hero" style={{ alignItems: "center", textAlign: "center", gap: 10, marginTop: 56 }}>
             <span aria-hidden="true" className="logo" style={{ width: 112, height: 112, borderRadius: 32, background: "var(--soft)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 72, color: "color-mix(in srgb, var(--ink) 18%, transparent)" }}><span className="f-glyph">f</span></span>
-            <h1 style={{ margin: "12px 0 0", fontSize: 24, fontWeight: 600, letterSpacing: -0.4, color: "var(--text2)" }}>Turn your ideas into clothes</h1>
-            <p className="muted" style={{ margin: 0, fontSize: 15 }}>Printed in Tashkent, at your door tomorrow</p>
+            <h1 style={{ margin: "12px 0 0", fontSize: 24, fontWeight: 600, letterSpacing: -0.4, color: "var(--text2)" }}>{t("Turn your ideas into clothes")}</h1>
+            <p className="muted" style={{ margin: 0, fontSize: 15 }}>{t("Printed in Tashkent, at your door tomorrow")}</p>
           </div>
           <div className="col hide-with-kb" style={{ gap: 8, alignItems: "flex-start", marginTop: "auto", paddingTop: 24 }}>
-            <span className="small muted" style={{ paddingLeft: 4 }}>Try</span>
+            <span className="small muted" style={{ paddingLeft: 4 }}>{t("Try")}</span>
             {IDEAS.map((x) => (
-              <button key={x} className="pill" style={{ height: 40, fontSize: 14, maxWidth: "100%" }} onClick={() => (setPrompt(x), ref.current?.focus())}>{x}</button>
+              <button key={x} className="pill" style={{ height: 40, fontSize: 14, maxWidth: "100%" }} onClick={() => (setPrompt(t(x)), ref.current?.focus())}>{t(x)}</button>
             ))}
           </div>
         </>
@@ -646,56 +650,52 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
       )}
 
       <div className="card composer" style={{ borderRadius: 28, padding: "16px 12px 12px 18px", boxShadow: "0 10px 30px rgba(0,0,0,.12)" }}>
-        <label htmlFor="prompt" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{chatting ? "Ask for a change" : "Describe your design"}</label>
+        <label htmlFor="prompt" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{chatting ? t("Ask for a change") : t("Describe your design")}</label>
         <textarea id="prompt" ref={ref} rows={chatting ? 1 : 2} value={prompt} maxLength={400} enterKeyHint="send"
           onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), send())}
-          onChange={(e) => setPrompt(e.target.value)} placeholder={chatting ? "Ask for a change, e.g. smaller tiles" : "Describe your design"} style={{ width: "100%", border: "none", resize: "none", lineHeight: 1.35, background: "transparent", padding: 0, outline: "none", color: "var(--ink)" }} />
+          onChange={(e) => setPrompt(e.target.value)} placeholder={chatting ? t("Ask for a change, e.g. smaller tiles") : t("Describe your design")} style={{ width: "100%", border: "none", resize: "none", lineHeight: 1.35, background: "transparent", padding: 0, outline: "none", color: "var(--ink)" }} />
         <div className="row" style={{ marginTop: 10, gap: 6 }}>
-          <button className="pill" style={{ height: 36 }} aria-label="Design options" onClick={() => (ref.current?.blur(), setOptions(true))}>
+          <button className="pill" style={{ height: 36 }} aria-label={t("Design options")} onClick={() => (ref.current?.blur(), setOptions(true))}>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
-            {colourName || prefs.placement ? [colourName, prefs.placement && PLACEMENTS.find((p) => p.key === prefs.placement)?.label].filter(Boolean).join(" · ") : "Options"}
+            {colourName || prefs.placement ? [colourName, prefs.placement && ((l) => l && t(l))(PLACEMENTS.find((p) => p.key === prefs.placement)?.label)].filter(Boolean).join(" · ") : t("Options")}
           </button>
-          <span className="small muted grow" style={{ textAlign: "right", paddingRight: 4 }}>{busy ? "Drawing…" : "3 designs"}</span>
-          <button className="circle" style={{ background: "var(--ink)", color: "var(--on-ink)", border: "none", boxShadow: "none", width: 44, height: 44, opacity: busy ? 0.5 : 1 }} aria-label="Send" onClick={send}>
+          <span className="small muted grow" style={{ textAlign: "right", paddingRight: 4 }}>{busy ? t("Drawing…") : t("3 designs")}</span>
+          <button className="circle" style={{ background: "var(--ink)", color: "var(--on-ink)", border: "none", boxShadow: "none", width: 44, height: 44, opacity: busy ? 0.5 : 1 }} aria-label={t("Send")} onClick={send}>
             <Icon name="up" size={20} stroke={2.2} />
           </button>
         </div>
       </div>
-      <Sheet open={options} onClose={() => setOptions(false)} title="Options">
+      <Sheet open={options} onClose={() => setOptions(false)} title={t("Options")}>
         <div className="col" style={{ gap: 10 }}>
-          <span className="label">Blank colour</span>
+          <span className="label">{t("Blank colour")}</span>
           <div className="row" style={{ flexWrap: "wrap", gap: 10 }}>
-            <button aria-pressed={!prefs.color} onClick={() => setPrefs({ ...prefs, color: undefined })} className="pill" style={{ height: 40, ...(prefs.color ? {} : { background: "var(--ink)", color: "var(--on-ink)", borderColor: "var(--ink)" }) }}>Any</button>
+            <button aria-pressed={!prefs.color} onClick={() => setPrefs({ ...prefs, color: undefined })} className="pill" style={{ height: 40, ...(prefs.color ? {} : { background: "var(--ink)", color: "var(--on-ink)", borderColor: "var(--ink)" }) }}>{t("Any")}</button>
             {BLANK_COLOURS.map((c) => (
-              <button key={c.hex} aria-label={c.name} aria-pressed={prefs.color === c.hex} onClick={() => (haptic(), setPrefs({ ...prefs, color: c.hex }))}
+              <button key={c.hex} aria-label={t(c.name)} aria-pressed={prefs.color === c.hex} onClick={() => (haptic(), setPrefs({ ...prefs, color: c.hex }))}
                 style={{ width: 40, height: 40, borderRadius: 999, background: c.hex, border: "1px solid rgba(128,128,128,.45)", boxShadow: prefs.color === c.hex ? "0 0 0 3px var(--surface), 0 0 0 5px var(--ink)" : "none", cursor: "pointer" }} />
             ))}
           </div>
         </div>
         <div className="col" style={{ gap: 6 }}>
-          <span className="label">Print placement</span>
+          <span className="label">{t("Print placement")}</span>
           {PLACEMENTS.map((p) => (
             <button key={p.label} onClick={() => (haptic(), setPrefs({ ...prefs, placement: p.key }))} className="row" style={{ minHeight: 52, padding: "0 4px", border: "none", background: "none", cursor: "pointer", textAlign: "left", color: "var(--ink)" }}>
-              <span className="col grow"><span style={{ fontSize: 15, fontWeight: 500 }}>{p.label}</span><span className="small muted">{p.hint}</span></span>
+              <span className="col grow"><span style={{ fontSize: 15, fontWeight: 500 }}>{t(p.label)}</span><span className="small muted">{t(p.hint)}</span></span>
               {prefs.placement === p.key && <Icon name="check" size={18} stroke={2.4} />}
             </button>
           ))}
         </div>
-        <button className="btn" onClick={() => setOptions(false)}>Done</button>
+        <button className="btn" onClick={() => setOptions(false)}>{t("Done")}</button>
       </Sheet>
     </div>
   );
 }
 
 // Playful status words while Forma works, the way Claude shows "Thinking…".
-const WHIMSY = [
-  "Vibing", "Sketching", "Moodboarding", "Fit-maxxing", "Drip-checking", "Doodling", "Cooking", "Riffing",
-  "Ink-mixing", "Stitching", "Tailoring", "Colour-matching", "Pattern-hunting", "Noodling", "Manifesting",
-  "Steaming", "Thread-counting", "Pinning", "Measuring twice", "Squinting", "Remixing", "Fabric-whispering",
-];
 const pickWord = (not?: string) => {
+  const words = WHIMSY[lang];
   let w = not;
-  while (w === not) w = WHIMSY[Math.floor(Math.random() * WHIMSY.length)];
+  while (w === not) w = words[Math.floor(Math.random() * words.length)];
   return w!;
 };
 
@@ -717,7 +717,7 @@ function Whimsy({ step }: { step: string }) {
         <span key={word} className="whimsy-word" style={{ fontWeight: 600 }}>{word}…</span>
         <span className="muted small" style={{ fontVariantNumeric: "tabular-nums" }}>{secs}s</span>
       </div>
-      <span className="small muted" style={{ paddingLeft: 24 }}>{step}</span>
+      <span className="small muted" style={{ paddingLeft: 24 }}>{t(step)}</span>
     </div>
   );
 }
@@ -744,8 +744,8 @@ function AiReply({ m, nav, onRetry }: { m: Extract<Msg, { role: "ai" }>; nav: Na
     return (
       <div className="col msg-in" style={{ gap: 10 }}>
         {head}
-        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{m.error ?? "Something went wrong."}</p>
-        <button className="pill" style={{ alignSelf: "flex-start", height: 40, fontWeight: 600 }} onClick={onRetry}>Try again</button>
+        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{m.error ?? t("Something went wrong.")}</p>
+        <button className="pill" style={{ alignSelf: "flex-start", height: 40, fontWeight: 600 }} onClick={onRetry}>{t("Try again")}</button>
       </div>
     );
   }
@@ -754,26 +754,26 @@ function AiReply({ m, nav, onRetry }: { m: Extract<Msg, { role: "ai" }>; nav: Na
   return (
     <div className="col msg-in" style={{ gap: 10 }}>
       {head}
-      <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>Here are three takes. {v.description}</p>
+      <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{t("Here are three takes.")} {t(v.description)}</p>
       <div className="chips">
-        <span className="pill" style={{ cursor: "default" }}>{d.brief.palette}</span>
-        <span className="pill" style={{ cursor: "default" }}><Icon name="spark" size={15} stroke={2} />{d.brief.motif}</span>
-        <span className="pill" style={{ cursor: "default" }}>{d.brief.print}</span>
+        <span className="pill" style={{ cursor: "default" }}>{t(d.brief.palette)}</span>
+        <span className="pill" style={{ cursor: "default" }}><Icon name="spark" size={15} stroke={2} />{t(d.brief.motif)}</span>
+        <span className="pill" style={{ cursor: "default" }}>{t(d.brief.print)}</span>
       </div>
       <div className="swap" key={v.key} style={{ position: "relative", height: 260, borderRadius: 24, background: bgFor(v.garmentColor), display: "flex", alignItems: "center", justifyContent: "center" }}>
         <div style={{ width: 210 }}><Mockup product={d.product} variant={v} /></div>
-        <span className="glasschip" style={{ position: "absolute", left: 12, bottom: 12 }}>{v.key} · {v.name}</span>
-        <button aria-label="View in 3D" onClick={() => nav.go({ name: "view3d", design: d, variant: v.key })} className="circle" style={{ position: "absolute", right: 10, bottom: 10, width: 40, height: 40, fontWeight: 700, fontSize: 12 }}>3D</button>
+        <span className="glasschip" style={{ position: "absolute", left: 12, bottom: 12 }}>{v.key} · {t(v.name)}</span>
+        <button aria-label={t("View in 3D")} onClick={() => nav.go({ name: "view3d", design: d, variant: v.key })} className="circle" style={{ position: "absolute", right: 10, bottom: 10, width: 40, height: 40, fontWeight: 700, fontSize: 12 }}>3D</button>
       </div>
       <div className="row" style={{ gap: 8 }}>
         {d.variants.map((x) => (
-          <button key={x.key} onClick={() => (haptic(), setSel(x.key))} aria-pressed={x.key === sel} aria-label={`Version ${x.key}, ${x.name}`} className="grow col thumb" style={{ height: 96, borderRadius: 16, border: x.key === sel ? "3px solid var(--ink)" : "3px solid transparent", background: bgFor(x.garmentColor), alignItems: "center", justifyContent: "center", padding: "4px 12px", cursor: "pointer" }}>
+          <button key={x.key} onClick={() => (haptic(), setSel(x.key))} aria-pressed={x.key === sel} aria-label={t("Version {k}, {name}", { k: x.key, name: t(x.name) })} className="grow col thumb" style={{ height: 96, borderRadius: 16, border: x.key === sel ? "3px solid var(--ink)" : "3px solid transparent", background: bgFor(x.garmentColor), alignItems: "center", justifyContent: "center", padding: "4px 12px", cursor: "pointer" }}>
             <div style={{ width: 56 }}><Mockup product={d.product} variant={x} /></div>
             <span style={{ fontSize: 11, fontWeight: 600, color: "var(--ink)" }}>{x.key}</span>
           </button>
         ))}
       </div>
-      <button className="btn" style={{ alignSelf: "stretch" }} onClick={() => nav.go({ name: "make", design: d, variant: v.key })}>Use {v.key} · order it<Icon name="chev" size={16} stroke={2.2} /></button>
+      <button className="btn" style={{ alignSelf: "stretch" }} onClick={() => nav.go({ name: "make", design: d, variant: v.key })}>{t("Use {k} · order it", { k: v.key })}<Icon name="chev" size={16} stroke={2.2} /></button>
     </div>
   );
 }
@@ -801,14 +801,14 @@ export function Generating({ nav, prompt, product, prefs }: { nav: Nav; prompt: 
   return (
     <div className="screen col" style={{ gap: 12 }}>
       <div className="row" style={{ justifyContent: "center", position: "relative" }}>
-        <span className="search" style={{ flex: "none", fontWeight: 600, cursor: "default" }}><span className="pulse" style={{ width: 10, height: 10, borderRadius: 999, background: "var(--blue)" }} />Designing your {product === "hoodie" ? "hoodie" : "T-shirt"}</span>
-        <button className="circle" style={{ position: "absolute", right: 0 }} aria-label="Cancel" onClick={nav.back}><Icon name="close" size={20} /></button>
+        <span className="search" style={{ flex: "none", fontWeight: 600, cursor: "default" }}><span className="pulse" style={{ width: 10, height: 10, borderRadius: 999, background: "var(--blue)" }} />{t(product === "hoodie" ? "Designing your hoodie" : "Designing your T-shirt")}</span>
+        <button className="circle" style={{ position: "absolute", right: 0 }} aria-label={t("Cancel")} onClick={nav.back}><Icon name="close" size={20} /></button>
       </div>
       <p className="bubble">{prompt}</p>
       {error ? (
         <div className="col" style={{ gap: 12 }}>
           <div className="error">{error}</div>
-          <div className="row"><button className="btn" style={{ height: 48 }} onClick={() => setN(n + 1)}>Try again</button><button className="btn light" style={{ height: 48 }} onClick={nav.back}>Edit idea</button></div>
+          <div className="row"><button className="btn" style={{ height: 48 }} onClick={() => setN(n + 1)}>{t("Try again")}</button><button className="btn light" style={{ height: 48 }} onClick={nav.back}>{t("Edit idea")}</button></div>
         </div>
       ) : (
         <>
@@ -818,13 +818,13 @@ export function Generating({ nav, prompt, product, prefs }: { nav: Nav; prompt: 
                 {i < step ? <span style={{ width: 22, height: 22, borderRadius: 999, background: "var(--ink)", color: "var(--on-ink)", display: "flex", alignItems: "center", justifyContent: "center" }}><Icon name="check" size={12} stroke={2.8} /></span>
                   : i === step ? <span className="pulse" style={{ width: 22, height: 22, borderRadius: 999, background: "var(--blue)" }} />
                   : <span style={{ width: 22, height: 22, borderRadius: 999, border: "2px solid #d5d5d0" }} />}
-                {s}
+                {t(s)}
               </li>
             ))}
           </ol>
           <div className="shimmer" style={{ height: 250, borderRadius: 26 }} />
           <div className="row">{[0, 1, 2].map((i) => <div key={i} className="shimmer grow" style={{ height: 92, borderRadius: 18, animationDelay: `${i * 150}ms` }} />)}</div>
-          <p className="small muted" style={{ textAlign: "center" }}>Usually ready in under a minute</p>
+          <p className="small muted" style={{ textAlign: "center" }}>{t("Usually ready in under a minute")}</p>
         </>
       )}
     </div>
@@ -840,37 +840,37 @@ export function Takes({ nav, design }: { nav: Nav; design: Design }) {
   return (
     <div className="screen col" style={{ gap: 10 }}>
       <div className="row between">
-        <button className="circle" aria-label="Back" onClick={nav.back}><Icon name="back" size={20} stroke={2} /></button>
-        <span className="title">Three takes</span>
-        <button className="circle" aria-label="Generate 3 more" onClick={() => nav.go({ name: "generating", prompt: design.prompt, product: design.product })}><Icon name="remix" size={20} /></button>
+        <button className="circle" aria-label={t("Back")} onClick={nav.back}><Icon name="back" size={20} stroke={2} /></button>
+        <span className="title">{t("Three takes")}</span>
+        <button className="circle" aria-label={t("Generate 3 more")} onClick={() => nav.go({ name: "generating", prompt: design.prompt, product: design.product })}><Icon name="remix" size={20} /></button>
       </div>
       <p className="bubble">{design.prompt}</p>
       <div className="chips">
-        <span className="pill" style={{ cursor: "default" }}><span style={{ display: "flex", gap: 3 }}>{v.inkColors.concat(v.garmentColor).slice(0, 3).map((c) => <span key={c} style={{ width: 14, height: 14, borderRadius: 999, background: c, border: "1px solid rgba(0,0,0,.08)" }} />)}</span>{design.brief.palette}</span>
-        <span className="pill" style={{ cursor: "default" }}><Icon name="spark" size={15} stroke={2} />{design.brief.motif}</span>
-        <span className="pill" style={{ cursor: "default" }}><Icon name="brush" size={15} stroke={2} />{design.brief.print}</span>
+        <span className="pill" style={{ cursor: "default" }}><span style={{ display: "flex", gap: 3 }}>{v.inkColors.concat(v.garmentColor).slice(0, 3).map((c) => <span key={c} style={{ width: 14, height: 14, borderRadius: 999, background: c, border: "1px solid rgba(0,0,0,.08)" }} />)}</span>{t(design.brief.palette)}</span>
+        <span className="pill" style={{ cursor: "default" }}><Icon name="spark" size={15} stroke={2} />{t(design.brief.motif)}</span>
+        <span className="pill" style={{ cursor: "default" }}><Icon name="brush" size={15} stroke={2} />{t(design.brief.print)}</span>
       </div>
       <div className="swap" key={v.key} style={{ position: "relative", height: 280, borderRadius: 26, background: bgFor(v.garmentColor), display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
         <div className="float" style={{ width: 230 }}><Mockup product={design.product} variant={v} /></div>
-        <span className="glasschip" style={{ position: "absolute", left: 14, bottom: 14 }}>{v.key} · {v.name}</span>
-        <span className="glasschip row" style={{ position: "absolute", top: 14, right: 14, gap: 6, fontSize: 12 }}><Icon name="check" size={14} stroke={2.4} />Print-ready</span>
+        <span className="glasschip" style={{ position: "absolute", left: 14, bottom: 14 }}>{v.key} · {t(v.name)}</span>
+        <span className="glasschip row" style={{ position: "absolute", top: 14, right: 14, gap: 6, fontSize: 12 }}><Icon name="check" size={14} stroke={2.4} />{t("Print-ready")}</span>
       </div>
-      <p key={v.key + "d"} className="page-fade" style={{ margin: "0 4px", fontSize: 14, lineHeight: 1.45, color: "var(--text2)", minHeight: 40 }}>{v.description}</p>
+      <p key={v.key + "d"} className="page-fade" style={{ margin: "0 4px", fontSize: 14, lineHeight: 1.45, color: "var(--text2)", minHeight: 40 }}>{t(v.description)}</p>
       <div className="row">
         {design.variants.map((x) => (
-          <button key={x.key} onClick={() => (haptic(), setSel(x.key))} aria-pressed={x.key === sel} aria-label={`Version ${x.key}, ${x.name}`} className="grow col thumb" style={{ position: "relative", height: 112, borderRadius: 18, border: x.key === sel ? "3px solid var(--ink)" : "3px solid transparent", background: bgFor(x.garmentColor), alignItems: "center", padding: "6px 14px", gap: 2, cursor: "pointer" }}>
+          <button key={x.key} onClick={() => (haptic(), setSel(x.key))} aria-pressed={x.key === sel} aria-label={t("Version {k}, {name}", { k: x.key, name: t(x.name) })} className="grow col thumb" style={{ position: "relative", height: 112, borderRadius: 18, border: x.key === sel ? "3px solid var(--ink)" : "3px solid transparent", background: bgFor(x.garmentColor), alignItems: "center", padding: "6px 14px", gap: 2, cursor: "pointer" }}>
             <div style={{ width: 62 }}><Mockup product={design.product} variant={x} /></div>
-            <span style={{ fontSize: 12, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{x.key} · {x.name}</span>
+            <span style={{ fontSize: 12, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{x.key} · {t(x.name)}</span>
           </button>
         ))}
       </div>
       <div className="bottom">
         <div className="row">
           <form className="search" style={{ cursor: "text" }} onSubmit={(e) => (e.preventDefault(), change.trim() && refine(change.trim()))}>
-            <label htmlFor="change" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Ask for a change</label>
-            <input id="change" value={change} onChange={(e) => setChange(e.target.value)} placeholder="Ask for a change" style={{ border: "none", background: "transparent", outline: "none", width: "100%", fontSize: 15 }} />
+            <label htmlFor="change" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{t("Ask for a change")}</label>
+            <input id="change" value={change} onChange={(e) => setChange(e.target.value)} placeholder={t("Ask for a change")} style={{ border: "none", background: "transparent", outline: "none", width: "100%", fontSize: 15 }} />
           </form>
-          <button className="btn" onClick={() => nav.go({ name: "make", design, variant: sel })}>Use {sel}<Icon name="chev" size={16} stroke={2.2} /></button>
+          <button className="btn" onClick={() => nav.go({ name: "make", design, variant: sel })}>{t("Use {k}", { k: sel })}<Icon name="chev" size={16} stroke={2.2} /></button>
         </div>
       </div>
     </div>
@@ -914,13 +914,13 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
       setBusy(false);
       if (status === "paid") (haptic("success"), nav.root({ name: "order", id }));
       else if (status === "pending") setWaiting({ id, link, amount });
-      else if (status === "failed") setError("The payment didn't go through. Please try again.");
+      else if (status === "failed") setError(t("The payment didn't go through. Please try again."));
     });
   }
 
   async function pay() {
     setError(null);
-    if (phone.trim().length < 7 || address.trim().length < 5) return setError("Add your phone and delivery address.");
+    if (phone.trim().length < 7 || address.trim().length < 5) return setError(t("Add your phone and delivery address."));
     localStorage.setItem("forma.phone", phone.trim());
     localStorage.setItem("forma.address", address.trim());
     setBusy(true);
@@ -948,43 +948,43 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
   return (
     <div className="screen" style={{ paddingBottom: 200 }}>
       <div className="row between">
-        <button className="circle" aria-label="Back" onClick={nav.back}><Icon name="back" size={20} stroke={2} /></button>
-        <span className="title">Make it real</span>
-        <button className="circle" aria-label="Share design" onClick={() => shareLink(`I designed this ${productWord(design.product)} on Forma`)}><Icon name="share" size={20} /></button>
+        <button className="circle" aria-label={t("Back")} onClick={nav.back}><Icon name="back" size={20} stroke={2} /></button>
+        <span className="title">{t("Make it real")}</span>
+        <button className="circle" aria-label={t("Share design")} onClick={() => shareLink(t("I designed this on Forma"))}><Icon name="share" size={20} /></button>
       </div>
       <div className="swap" key={v.key} style={{ position: "relative", marginTop: 12, height: 320, borderRadius: 28, background: bgFor(v.garmentColor), display: "flex", alignItems: "center", justifyContent: "center" }}>
         <div className="float" style={{ width: 240, marginTop: -24 }}><Mockup product={design.product} variant={v} side={side} /></div>
-        <span className="glasschip" style={{ position: "absolute", top: 14, left: 14 }}>{plain ? v.name : `Version ${v.key} · ${v.name}`}</span>
+        <span className="glasschip" style={{ position: "absolute", top: 14, left: 14 }}>{plain ? t(v.name) : t("Version {k} · {name}", { k: v.key, name: t(v.name) })}</span>
         <div className="glasschip row" style={{ position: "absolute", bottom: 14, left: "50%", transform: "translateX(-50%)", padding: 4, gap: 0 }}>
           {(["front", "back"] as const).map((x) => (
-            <button key={x} aria-pressed={side === x} onClick={() => (haptic(), setSide(x))} style={{ height: 36, padding: "0 16px", borderRadius: 999, border: "none", background: side === x ? "var(--ink)" : "transparent", color: side === x ? "var(--bg)" : "var(--ink)", fontWeight: 600, fontSize: 13, cursor: "pointer" }}>{x === "front" ? "Front" : "Back"}</button>
+            <button key={x} aria-pressed={side === x} onClick={() => (haptic(), setSide(x))} style={{ height: 36, padding: "0 16px", borderRadius: 999, border: "none", background: side === x ? "var(--ink)" : "transparent", color: side === x ? "var(--bg)" : "var(--ink)", fontWeight: 600, fontSize: 13, cursor: "pointer" }}>{x === "front" ? t("Front") : t("Back side")}</button>
           ))}
         </div>
-        <button aria-label="View in 3D" onClick={() => nav.go({ name: "view3d", design, variant: v.key })} style={{ position: "absolute", bottom: 14, right: 14, width: 48, height: 48, borderRadius: 999, border: "none", background: "var(--ink)", color: "var(--bg)", fontWeight: 700, fontSize: 14, cursor: "pointer", boxShadow: "0 8px 20px rgba(0,0,0,.25)" }}>3D</button>
+        <button aria-label={t("View in 3D")} onClick={() => nav.go({ name: "view3d", design, variant: v.key })} style={{ position: "absolute", bottom: 14, right: 14, width: 48, height: 48, borderRadius: 999, border: "none", background: "var(--ink)", color: "var(--bg)", fontWeight: 700, fontSize: 14, cursor: "pointer", boxShadow: "0 8px 20px rgba(0,0,0,.25)" }}>3D</button>
       </div>
       <div className="col" style={{ padding: "18px 6px 0", gap: 20 }}>
         <div className="row between" style={{ alignItems: "flex-start" }}>
           <div className="col grow" style={{ gap: 4 }}>
-            <h1 className="h1">{plain ? "Classic" : v.name} {productWord(design.product)}</h1>
-            <p className="small muted" style={{ margin: 0 }}>{plain ? "Plain blank, no print" : design.author === "Forma" ? "Forma design · printed in Tashkent" : "One of one · printed in Tashkent"}</p>
+            <h1 className="h1">{plain ? (design.product === "hoodie" ? t("Classic hoodie") : t("Classic T-shirt")) : `${t(v.name)} ${productWord(design.product)}`}</h1>
+            <p className="small muted" style={{ margin: 0 }}>{t(plain ? "Plain blank, no print" : design.author === "Forma" ? "Forma design · printed in Tashkent" : "One of one · printed in Tashkent")}</p>
           </div>
           <div className="col" style={{ alignItems: "flex-end" }}>
             <span style={{ fontSize: 20, fontWeight: 700 }}>{price ? fmt(price) : "…"}</span>
-            <span className="small muted">so'm</span>
+            <span className="small muted">{t("so'm")}</span>
           </div>
         </div>
         {design.variants.length > 1 && (
           <div className="col" style={{ gap: 8 }}>
-            <span className="label">{plain ? "Colour" : "Version"} · {v.name}</span>
+            <span className="label">{plain ? t("Colour") : t("Version")} · {t(v.name)}</span>
             <div className="row" style={{ gap: 10 }}>
               {design.variants.map((x) => (
-                <button key={x.key} aria-label={x.name} aria-pressed={x.key === v.key} onClick={() => (haptic(), setVk(x.key))} style={{ width: 40, height: 40, borderRadius: 999, background: x.garmentColor, border: "1px solid rgba(128,128,128,.45)", boxShadow: x.key === v.key ? "0 0 0 3px var(--bg), 0 0 0 5px var(--ink)" : "none", cursor: "pointer" }} />
+                <button key={x.key} aria-label={t(x.name)} aria-pressed={x.key === v.key} onClick={() => (haptic(), setVk(x.key))} style={{ width: 40, height: 40, borderRadius: 999, background: x.garmentColor, border: "1px solid rgba(128,128,128,.45)", boxShadow: x.key === v.key ? "0 0 0 3px var(--bg), 0 0 0 5px var(--ink)" : "none", cursor: "pointer" }} />
               ))}
             </div>
           </div>
         )}
         <div className="col" style={{ gap: 8 }}>
-          <span className="label">Size</span>
+          <span className="label">{t("Size")}</span>
           <div className="row" style={{ gap: 6 }}>
             {SIZES.map((s) => (
               <button key={s} aria-pressed={s === size} onClick={() => setSize(s)} style={{ width: 56, height: 44, borderRadius: 14, border: s === size ? "none" : "1px solid var(--line)", background: s === size ? "var(--ink)" : "var(--surface)", color: s === size ? "var(--on-ink)" : "var(--ink)", fontWeight: s === size ? 600 : 400, cursor: "pointer" }}>{s}</button>
@@ -992,46 +992,46 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
           </div>
         </div>
         <div className="row between">
-          <span style={{ fontSize: 15, fontWeight: 600 }}>Quantity</span>
+          <span style={{ fontSize: 15, fontWeight: 600 }}>{t("Quantity")}</span>
           <div className="row" style={{ gap: 0, border: "1px solid var(--line)", borderRadius: 999, background: "var(--surface)" }}>
-            <button aria-label="Fewer" onClick={() => setQty(Math.max(1, qty - 1))} style={{ width: 44, height: 44, border: "none", background: "none", fontSize: 20, cursor: "pointer" }}>−</button>
+            <button aria-label={t("Fewer")} onClick={() => setQty(Math.max(1, qty - 1))} style={{ width: 44, height: 44, border: "none", background: "none", fontSize: 20, cursor: "pointer" }}>−</button>
             <span style={{ minWidth: 24, textAlign: "center", fontWeight: 600 }}>{qty}</span>
-            <button aria-label="More" onClick={() => setQty(Math.min(50, qty + 1))} style={{ width: 44, height: 44, border: "none", background: "none", fontSize: 20, cursor: "pointer" }}>+</button>
+            <button aria-label={t("More")} onClick={() => setQty(Math.min(50, qty + 1))} style={{ width: 44, height: 44, border: "none", background: "none", fontSize: 20, cursor: "pointer" }}>+</button>
           </div>
         </div>
         <div className="col" style={{ gap: 8 }}>
-          <label className="label" htmlFor="phone">Phone</label>
+          <label className="label" htmlFor="phone">{t("Phone")}</label>
           <input id="phone" className="field" type="tel" inputMode="tel" autoComplete="tel" placeholder="+998 90 123 45 67" value={phone} onChange={(e) => setPhone(e.target.value)} />
-          <label className="label" htmlFor="address" style={{ marginTop: 6 }}>Delivery address in Tashkent</label>
-          <textarea id="address" className="field" rows={2} autoComplete="street-address" placeholder="Street, house, flat" value={address} onChange={(e) => setAddress(e.target.value)} />
+          <label className="label" htmlFor="address" style={{ marginTop: 6 }}>{t("Delivery address in Tashkent")}</label>
+          <textarea id="address" className="field" rows={2} autoComplete="street-address" placeholder={t("Street, house, flat")} value={address} onChange={(e) => setAddress(e.target.value)} />
         </div>
         <div className="card col" style={{ gap: 8 }}>
-          <span style={{ fontSize: 15, fontWeight: 600 }}>Tech pack</span>
-          <span className="small muted">Sent to the print shop the moment you pay</span>
+          <span style={{ fontSize: 15, fontWeight: 600 }}>{t("Tech pack")}</span>
+          <span className="small muted">{t("Sent to the print shop the moment you pay")}</span>
           <dl style={{ margin: "6px 0 0", display: "grid", gridTemplateColumns: "auto 1fr", gap: "6px 12px", fontSize: 13 }}>
-            <dt className="muted">Blank</dt><dd style={{ margin: 0 }}>{productLabel(design.product)}, <span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 999, background: v.garmentColor, border: "1px solid rgba(128,128,128,.45)" }} /> {blankName(v.garmentColor)}</dd>
-            <dt className="muted">Print</dt><dd style={{ margin: 0 }}>{plain ? "None" : `${design.brief.print}, ${placementLabel(v.placement)}`}</dd>
-            {!plain && <><dt className="muted">File</dt><dd style={{ margin: 0 }}>Vector SVG</dd></>}
+            <dt className="muted">{t("Blank")}</dt><dd style={{ margin: 0 }}>{productLabel(design.product)}, <span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 999, background: v.garmentColor, border: "1px solid rgba(128,128,128,.45)" }} /> {t(blankName(v.garmentColor))}</dd>
+            <dt className="muted">{t("Print")}</dt><dd style={{ margin: 0 }}>{plain ? t("None") : `${t(design.brief.print)}, ${t(placementLabel(v.placement))}`}</dd>
+            {!plain && <><dt className="muted">{t("File")}</dt><dd style={{ margin: 0 }}>{t("Vector SVG")}</dd></>}
           </dl>
         </div>
         {error && <div className="error" role="alert">{error}</div>}
       </div>
       <div className="bottom">
         <div className="col" style={{ gap: 8 }}>
-          <div className="row between small muted"><span>Click or Payme in Telegram</span><span>Delivery tomorrow</span></div>
-          <button className="btn" style={{ width: "100%" }} disabled={busy || !price} onClick={pay}>{busy ? "Opening payment…" : `Pay ${price ? fmt(price * qty) : ""} so'm`}</button>
+          <div className="row between small muted"><span>{t("Click or Payme in Telegram")}</span><span>{t("Delivery tomorrow")}</span></div>
+          <button className="btn" style={{ width: "100%" }} disabled={busy || !price} onClick={pay}>{busy ? t("Opening payment…") : t("Pay {amount} so'm", { amount: price ? fmt(price * qty) : "" })}</button>
         </div>
       </div>
       {waiting && (
-        <PaySheet waiting label={`Order ${waiting.id} · Click or Payme`} title="Waiting for your payment" amount={waiting.amount} text="Confirm it in the payment app. This page moves on by itself once the payment arrives." onClose={() => setWaiting(null)}>
-          <button className="btn" onClick={() => openInvoice(waiting.link, waiting.id, waiting.amount)}>Open payment again</button>
-          <button className="linkbtn" onClick={() => setWaiting(null)}>Cancel</button>
+        <PaySheet waiting label={t("Order {id} · Click or Payme", { id: waiting.id })} title={t("Waiting for your payment")} amount={waiting.amount} text={t("Confirm it in the payment app. This page moves on by itself once the payment arrives.")} onClose={() => setWaiting(null)}>
+          <button className="btn" onClick={() => openInvoice(waiting.link, waiting.id, waiting.amount)}>{t("Open payment again")}</button>
+          <button className="linkbtn" onClick={() => setWaiting(null)}>{t("Cancel")}</button>
         </PaySheet>
       )}
       {demoOrder && (
-        <PaySheet label={`Order ${demoOrder.id} · test`} title="Test payment" amount={demoOrder.amount} text="Card payments aren't switched on yet. This marks the order as paid without charging anything, and it still goes to the print shop." onClose={() => setDemoOrder(null)}>
-          <button className="btn" disabled={busy} onClick={demoPay}>Confirm test payment</button>
-          <button className="linkbtn" onClick={() => setDemoOrder(null)}>Cancel</button>
+        <PaySheet label={t("Order {id} · test", { id: demoOrder.id })} title={t("Test payment")} amount={demoOrder.amount} text={t("Card payments aren't switched on yet. This marks the order as paid without charging anything, and it still goes to the print shop.")} onClose={() => setDemoOrder(null)}>
+          <button className="btn" disabled={busy} onClick={demoPay}>{t("Confirm test payment")}</button>
+          <button className="linkbtn" onClick={() => setDemoOrder(null)}>{t("Cancel")}</button>
         </PaySheet>
       )}
     </div>
@@ -1041,14 +1041,14 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
 function PaySheet({ label, title, amount, text, onClose, children, waiting = false }: { label: string; title: string; amount: number; text: string; onClose: () => void; children: React.ReactNode; waiting?: boolean }) {
   return (
     <>
-      <button className="scrim" aria-label="Close" onClick={onClose} />
+      <button className="scrim" aria-label={t("Close")} onClick={onClose} />
       <div className="sheet" role="dialog" aria-label={title} style={{ gap: 6 }}>
         <span aria-hidden="true" style={{ alignSelf: "center", width: 40, height: 5, borderRadius: 999, background: "#e0e0dc", marginBottom: 14 }} />
         <span className="label">{label}</span>
         <h2 className="h1" style={{ fontSize: 24, letterSpacing: -0.6 }}>{title}</h2>
-        <span style={{ fontSize: 36, fontWeight: 700, letterSpacing: -1.2, marginTop: 10 }}>{fmt(amount)} <span style={{ fontSize: 16, fontWeight: 600, color: "var(--muted)", letterSpacing: 0 }}>so'm</span></span>
+        <span style={{ fontSize: 36, fontWeight: 700, letterSpacing: -1.2, marginTop: 10 }}>{fmt(amount)} <span style={{ fontSize: 16, fontWeight: 600, color: "var(--muted)", letterSpacing: 0 }}>{t("so'm")}</span></span>
         {waiting ? (
-          <div role="progressbar" aria-label="Waiting for the payment" style={{ height: 4, borderRadius: 999, overflow: "hidden", margin: "14px 0 10px" }}>
+          <div role="progressbar" aria-label={t("Waiting for the payment")} style={{ height: 4, borderRadius: 999, overflow: "hidden", margin: "14px 0 10px" }}>
             <div className="shimmer" style={{ height: "100%", background: "linear-gradient(90deg, #e8edff 30%, #2f5bff 50%, #e8edff 70%)", backgroundSize: "200% 100%" }} />
           </div>
         ) : <span style={{ height: 14 }} />}
@@ -1082,39 +1082,39 @@ export function OrderView({ nav, id }: { nav: Nav; id: string }) {
   return (
     <div className="screen col" style={{ gap: 12 }}>
       <div className="row between" style={{ paddingLeft: 6 }}>
-        <span className="small" style={{ fontWeight: 600, color: "var(--muted)" }}>Order {data.id}{awaiting ? " · waiting for payment" : " · paid"}</span>
+        <span className="small" style={{ fontWeight: 600, color: "var(--muted)" }}>{t("Order {id}", { id: data.id })}{awaiting ? t(" · waiting for payment") : t(" · paid")}</span>
         <div className="row">
-          <button className="circle" aria-label="Share to a Telegram chat" onClick={() => shareLink("My Forma order is being made in Tashkent")}><Icon name="share" size={20} /></button>
-          <button className="circle" aria-label="Close" onClick={() => nav.root({ name: "feed" })}><Icon name="close" size={20} /></button>
+          <button className="circle" aria-label={t("Share to a Telegram chat")} onClick={() => shareLink(t("My Forma order is being made in Tashkent"))}><Icon name="share" size={20} /></button>
+          <button className="circle" aria-label={t("Close")} onClick={() => nav.root({ name: "feed" })}><Icon name="close" size={20} /></button>
         </div>
       </div>
-      <h1 className="h1 big rise" style={{ margin: "0 6px" }}>{data.status === "delivered" ? <>Delivered.<br />Enjoy it.</> : awaiting ? <>Almost<br />there.</> : <>Your idea is<br />being made.</>}</h1>
+      <h1 className="h1 big rise" style={{ margin: "0 6px" }}>{data.status === "delivered" ? <>{t("Delivered.")}<br />{t("Enjoy it.")}</> : awaiting ? <>{t("Almost")}<br />{t("there.")}</> : <>{t("Your idea is")}<br />{t("being made.")}</>}</h1>
       <div className="col" style={{ gap: 8, padding: "4px 6px 6px" }}>
-        <div className="row between small"><span style={{ fontWeight: 600 }}>{awaiting ? "Waiting for payment" : STATUS_STEPS[Math.max(idx, 0)].label}</span><span className="muted">Arrives tomorrow</span></div>
-        <div role="progressbar" aria-label="Order progress" aria-valuenow={Math.max(idx, 0) * 25} aria-valuemin={0} aria-valuemax={100} style={{ height: 6, borderRadius: 999, background: "var(--line)", overflow: "hidden" }}>
+        <div className="row between small"><span style={{ fontWeight: 600 }}>{awaiting ? t("Waiting for payment") : t(STATUS_STEPS[Math.max(idx, 0)].label)}</span><span className="muted">{t("Arrives tomorrow")}</span></div>
+        <div role="progressbar" aria-label={t("Order progress")} aria-valuenow={Math.max(idx, 0) * 25} aria-valuemin={0} aria-valuemax={100} style={{ height: 6, borderRadius: 999, background: "var(--line)", overflow: "hidden" }}>
           <div className="bar-fill" style={{ width: `${filled ? (awaiting ? 4 : 10 + Math.max(idx, 0) * 22.5) : 0}%`, height: "100%", background: "var(--blue)", borderRadius: 999 }} />
         </div>
       </div>
       <div className="card row" style={{ gap: 14, padding: 12 }}>
         {v && data.design && <div style={{ width: 84, height: 84, flex: "none", borderRadius: 16, background: bgFor(v.garmentColor), display: "flex", alignItems: "center", justifyContent: "center" }}><div style={{ width: 70 }}><Mockup product={data.design.product} variant={v} /></div></div>}
         <div className="col grow" style={{ gap: 3 }}>
-          <span style={{ fontSize: 16, fontWeight: 600 }}>{v?.name ?? "Design"} {productWord(data.product)}</span>
-          <span className="small muted">Size {data.size} · {data.qty} pc · {fmt(data.amount)} so'm</span>
-          <span className="small muted" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>To {data.address}</span>
+          <span style={{ fontSize: 16, fontWeight: 600 }}>{v ? t(v.name) : t("Design")} {productWord(data.product)}</span>
+          <span className="small muted">{t("Size {size} · {qty} pc · {amount} so'm", { size: data.size, qty: data.qty, amount: fmt(data.amount) })}</span>
+          <span className="small muted" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t("To {address}", { address: data.address ?? "" })}</span>
         </div>
       </div>
       <ol className="card col stagger" style={{ listStyle: "none", margin: 0, gap: 16, padding: "18px 16px" }}>
         {STATUS_STEPS.map((s, i) => {
           const state = i < idx ? "done" : i === idx ? (s.key === "delivered" ? "done" : "now") : "todo";
-          const t = at(s.key);
+          const when = at(s.key);
           return (
             <li key={s.key} className="row" style={{ gap: 14 }}>
               {state === "done" ? <span className="check-pop" style={{ width: 26, height: 26, borderRadius: 999, background: "var(--ink)", color: "var(--on-ink)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}><Icon name="check" size={14} stroke={2.6} /></span>
                 : state === "now" ? <span className="pulse" style={{ width: 26, height: 26, borderRadius: 999, background: "var(--blue)", boxShadow: "0 0 0 5px rgba(47,91,255,.18)", flex: "none" }} />
                 : <span style={{ width: 26, height: 26, borderRadius: 999, border: "2px solid #d5d5d0", flex: "none" }} />}
               <div className="col">
-                <span style={{ fontSize: 15, fontWeight: state === "now" ? 600 : 500, color: state === "todo" ? "var(--muted)" : "var(--ink)" }}>{s.label}</span>
-                <span className="small muted">{t ? new Date(t).toLocaleString([], { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" }) : s.key === "delivered" ? "We'll message you here in Telegram" : ""}</span>
+                <span style={{ fontSize: 15, fontWeight: state === "now" ? 600 : 500, color: state === "todo" ? "var(--muted)" : "var(--ink)" }}>{t(s.label)}</span>
+                <span className="small muted">{when ? new Date(when).toLocaleString(lang === "en" ? [] : lang === "ru" ? "ru-RU" : "uz-Latn-UZ", { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" }) : s.key === "delivered" ? t("We'll message you here in Telegram") : ""}</span>
               </div>
             </li>
           );
@@ -1153,7 +1153,7 @@ export function Mine({ nav, tab: t0 = "designs" }: { nav: Nav; tab?: "designs" |
         <div className="row" style={{ gap: 14, paddingLeft: 4 }}>
           {(["designs", "orders"] as const).map((x) => (
             <button key={x} aria-pressed={tab === x} onClick={() => (haptic(), setTab(x))} style={{ border: "none", background: "none", padding: 0, fontSize: 24, fontWeight: 700, letterSpacing: -0.6, color: tab === x ? "var(--ink)" : "var(--muted)", cursor: "pointer", transition: "color .2s" }}>
-              {x === "designs" ? "Designs" : "Orders"}
+              {x === "designs" ? t("Designs") : t("Orders")}
             </button>
           ))}
         </div>
@@ -1162,7 +1162,7 @@ export function Mine({ nav, tab: t0 = "designs" }: { nav: Nav; tab?: "designs" |
         {tab === "designs" && (
           <div className="chips" style={{ margin: "12px -12px 14px" }}>
             {(["all", "hoodie", "tee"] as const).map((c) => (
-              <button key={c} className={`pill ${chip === c ? "on" : ""}`} aria-pressed={chip === c} onClick={() => setChip(c)}>{c === "all" ? "All" : c === "hoodie" ? "Hoodies" : "Tees"}</button>
+              <button key={c} className={`pill ${chip === c ? "on" : ""}`} aria-pressed={chip === c} onClick={() => setChip(c)}>{t(c === "all" ? "All" : c === "hoodie" ? "Hoodies" : "Tees")}</button>
             ))}
           </div>
         )}
@@ -1170,10 +1170,10 @@ export function Mine({ nav, tab: t0 = "designs" }: { nav: Nav; tab?: "designs" |
         {tab === "designs" && designs.error && <ErrorState message={designs.error} onRetry={designs.reload} />}
         {tab === "orders" && orders.error && <ErrorState message={orders.error} onRetry={orders.reload} />}
         {tab === "designs" && !designs.error && (!designs.data ? <Skeleton /> : shown.length === 0
-          ? <LibraryEmpty title="Your designs" text="Everything you design with Forma, saved in one place." cta="Design something" onCta={() => nav.present({ name: "create" })} />
+          ? <LibraryEmpty title={t("Your designs")} text={t("Everything you design with Forma, saved in one place.")} cta={t("Design something")} onCta={() => nav.present({ name: "create" })} />
           : <Masonry items={shown} onOpen={(d, from) => nav.go({ name: "takes", design: d }, from)} />)}
         {tab === "orders" && !orders.error && (!orders.data ? <div className="shimmer" style={{ height: 120, borderRadius: 22 }} /> : orders.data.length === 0
-          ? <LibraryEmpty title="Your orders" text="Follow each order here, from the print shop to your door." cta="Browse designs" onCta={() => nav.root({ name: "feed" })} />
+          ? <LibraryEmpty title={t("Your orders")} text={t("Follow each order here, from the print shop to your door.")} cta={t("Browse designs")} onCta={() => nav.root({ name: "feed" })} />
           : <div className="col stagger" style={{ gap: 10 }}>{orders.data.map((o) => <OrderRow key={o.id} o={o} onOpen={() => nav.go({ name: "order", id: o.id })} />)}</div>)}
       </Pull>
       <BottomNav nav={nav} active="mine" />
@@ -1183,14 +1183,14 @@ export function Mine({ nav, tab: t0 = "designs" }: { nav: Nav; tab?: "designs" |
 
 function OrderRow({ o, onOpen }: { o: OrderWithDesign; onOpen: () => void }) {
   const v = o.design?.variants.find((x) => x.key === o.variant);
-  const label = o.status === "awaiting_payment" ? "Waiting for payment" : STATUS_STEPS.find((s) => s.key === o.status)?.label ?? o.status;
+  const label = t(o.status === "awaiting_payment" ? "Waiting for payment" : STATUS_STEPS.find((s) => s.key === o.status)?.label ?? o.status);
   return (
     <button className="card row" style={{ gap: 14, padding: 12, textAlign: "left", cursor: "pointer", width: "100%" }} onClick={onOpen}>
       {v && o.design && <div style={{ width: 72, height: 72, flex: "none", borderRadius: 16, background: bgFor(v.garmentColor), display: "flex", alignItems: "center", justifyContent: "center" }}><div style={{ width: 58 }}><Mockup product={o.design.product} variant={v} /></div></div>}
       <div className="col grow" style={{ gap: 4 }}>
         <span style={{ alignSelf: "flex-start", height: 24, padding: "0 10px", borderRadius: 999, background: o.status === "delivered" ? "#e7f4ec" : "#e8edff", color: o.status === "delivered" ? "#1c6b3c" : "#1f43d6", fontSize: 12, fontWeight: 600, display: "flex", alignItems: "center" }}>{label}</span>
-        <span style={{ fontWeight: 600 }}>{v?.name ?? "Design"} {productWord(o.product)}</span>
-        <span className="small muted">{o.id} · Size {o.size} · {fmt(o.amount)} so'm</span>
+        <span style={{ fontWeight: 600 }}>{v ? t(v.name) : t("Design")} {productWord(o.product)}</span>
+        <span className="small muted">{t("{id} · Size {size} · {amount} so'm", { id: o.id, size: o.size, amount: fmt(o.amount) })}</span>
       </div>
       <Icon name="chev" size={18} stroke={2} />
     </button>
@@ -1205,25 +1205,25 @@ export function Detail({ nav, design }: { nav: Nav; design: Design }) {
   return (
     <div style={{ minHeight: "100%", display: "flex", flexDirection: "column", background: bgFor(v.garmentColor), transition: "background .3s ease" }}>
       <div style={bar}>
-        <button className="circle" aria-label="Back" onClick={nav.back}><Icon name="back" size={20} stroke={2} /></button>
-        <span className="title grow" style={{ textAlign: "center", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v.name} {productWord(design.product)}</span>
-        <button className="circle" aria-label="View in 3D" onClick={() => nav.go({ name: "view3d", design, variant: v.key })} style={{ fontWeight: 700, fontSize: 13 }}>3D</button>
-        <button className="circle" aria-label="Share" onClick={() => shareLink(`Look at this ${productWord(design.product)} on Forma`)}><Icon name="share" size={20} /></button>
+        <button className="circle" aria-label={t("Back")} onClick={nav.back}><Icon name="back" size={20} stroke={2} /></button>
+        <span className="title grow" style={{ textAlign: "center", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t(v.name)} {productWord(design.product)}</span>
+        <button className="circle" aria-label={t("View in 3D")} onClick={() => nav.go({ name: "view3d", design, variant: v.key })} style={{ fontWeight: 700, fontSize: 13 }}>3D</button>
+        <button className="circle" aria-label={t("Share")} onClick={() => shareLink(t("Look at this on Forma"))}><Icon name="share" size={20} /></button>
       </div>
       <div className="grow col" style={{ alignItems: "center", justifyContent: "center", padding: "calc(var(--top) + 72px) 24px 12px", gap: 14 }}>
         <div className="float" key={v.key} style={{ width: "min(78vw, 320px)" }}><div className="swap"><Mockup product={design.product} variant={v} /></div></div>
-        <p className="small" style={{ margin: 0, maxWidth: 320, textAlign: "center", lineHeight: 1.45, color: "var(--text2)" }}>{v.description}</p>
+        <p className="small" style={{ margin: 0, maxWidth: 320, textAlign: "center", lineHeight: 1.45, color: "var(--text2)" }}>{t(v.description)}</p>
         {design.variants.length > 1 && (
           <div className="row" style={{ gap: 10 }}>
             {design.variants.map((x) => (
-              <button key={x.key} aria-label={x.name} aria-pressed={x.key === v.key} onClick={() => (haptic(), setVk(x.key))} style={{ width: 34, height: 34, borderRadius: 999, background: x.garmentColor, border: "1px solid rgba(128,128,128,.45)", boxShadow: x.key === v.key ? "0 0 0 3px var(--bg), 0 0 0 5px var(--ink)" : "none", cursor: "pointer" }} />
+              <button key={x.key} aria-label={t(x.name)} aria-pressed={x.key === v.key} onClick={() => (haptic(), setVk(x.key))} style={{ width: 34, height: 34, borderRadius: 999, background: x.garmentColor, border: "1px solid rgba(128,128,128,.45)", boxShadow: x.key === v.key ? "0 0 0 3px var(--bg), 0 0 0 5px var(--ink)" : "none", cursor: "pointer" }} />
             ))}
           </div>
         )}
       </div>
       <div className="row" style={{ gap: 8, padding: "12px 12px calc(var(--bottom) + 12px)" }}>
-        <button className="circle" aria-label="Remix this design" style={{ width: 56, height: 56 }} onClick={() => nav.present({ name: "create", prompt: design.prompt, product: design.product })}><Icon name="remix" size={20} stroke={2} /></button>
-        <button className="btn grow" onClick={() => nav.go({ name: "make", design, variant: v.key })}>Order this</button>
+        <button className="circle" aria-label={t("Remix this design")} style={{ width: 56, height: 56 }} onClick={() => nav.present({ name: "create", prompt: t(design.prompt), product: design.product })}><Icon name="remix" size={20} stroke={2} /></button>
+        <button className="btn grow" onClick={() => nav.go({ name: "make", design, variant: v.key })}>{t("Order this")}</button>
       </div>
     </div>
   );
@@ -1259,9 +1259,9 @@ export function View3D({ nav, design, variant }: { nav: Nav; design: Design; var
   return (
     <div className="screen col" style={{ background: bgFor(v.garmentColor), minHeight: "100%", paddingBottom: "calc(var(--bottom) + 16px)" }}>
       <div className="row between">
-        <button className="circle" aria-label="Close 3D view" onClick={nav.back}><Icon name="close" size={20} /></button>
-        <span className="glasschip row" style={{ gap: 8 }}><Icon name="box" size={16} stroke={2} />3D view</span>
-        <button className="circle" aria-label="Share" onClick={() => shareLink(`Look at this ${productWord(design.product)} on Forma`)}><Icon name="share" size={20} /></button>
+        <button className="circle" aria-label={t("Close 3D view")} onClick={nav.back}><Icon name="close" size={20} /></button>
+        <span className="glasschip row" style={{ gap: 8 }}><Icon name="box" size={16} stroke={2} />{t("3D view")}</span>
+        <button className="circle" aria-label={t("Share")} onClick={() => shareLink(t("Look at this on Forma"))}><Icon name="share" size={20} /></button>
       </div>
       <div
         className="grow col"
@@ -1281,20 +1281,20 @@ export function View3D({ nav, design, variant }: { nav: Nav; design: Design; var
           </div>
         </div>
         <span aria-hidden="true" style={{ marginTop: 26, width: 180, height: 22, borderRadius: "50%", background: "radial-gradient(closest-side, rgba(14,15,16,.22), rgba(14,15,16,0))" }} />
-        <span className="small row" style={{ gap: 8, marginTop: 18, color: "var(--text2)" }}><Icon name="remix" size={16} stroke={2} />Drag to turn it around</span>
+        <span className="small row" style={{ gap: 8, marginTop: 18, color: "var(--text2)" }}><Icon name="remix" size={16} stroke={2} />{t("Drag to turn it around")}</span>
       </div>
       <div className="col" style={{ gap: 12 }}>
         <div className="glasschip row" style={{ alignSelf: "center", padding: 4, gap: 4 }}>
-          <button aria-pressed={auto} onClick={() => setAuto(!auto)} style={{ height: 40, padding: "0 16px", borderRadius: 999, border: "none", background: auto ? "var(--ink)" : "transparent", color: auto ? "var(--bg)" : "var(--ink)", fontWeight: 600, cursor: "pointer" }}>Auto-turn</button>
-          <button onClick={() => (setAuto(false), turn(0))} style={{ height: 40, padding: "0 16px", borderRadius: 999, border: "none", background: "transparent", color: "var(--ink)", fontWeight: 500, cursor: "pointer" }}>Front</button>
-          <button onClick={() => (setAuto(false), turn(180))} style={{ height: 40, padding: "0 16px", borderRadius: 999, border: "none", background: "transparent", color: "var(--ink)", fontWeight: 500, cursor: "pointer" }}>Back</button>
+          <button aria-pressed={auto} onClick={() => setAuto(!auto)} style={{ height: 40, padding: "0 16px", borderRadius: 999, border: "none", background: auto ? "var(--ink)" : "transparent", color: auto ? "var(--bg)" : "var(--ink)", fontWeight: 600, cursor: "pointer" }}>{t("Auto-turn")}</button>
+          <button onClick={() => (setAuto(false), turn(0))} style={{ height: 40, padding: "0 16px", borderRadius: 999, border: "none", background: "transparent", color: "var(--ink)", fontWeight: 500, cursor: "pointer" }}>{t("Front")}</button>
+          <button onClick={() => (setAuto(false), turn(180))} style={{ height: 40, padding: "0 16px", borderRadius: 999, border: "none", background: "transparent", color: "var(--ink)", fontWeight: 500, cursor: "pointer" }}>{t("Back side")}</button>
         </div>
         <div className="card row" style={{ gap: 8, padding: "10px 10px 10px 16px", borderRadius: 26 }}>
           <div className="col grow">
-            <span style={{ fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v.name} {productWord(design.product)}</span>
-            <span className="small muted">{me.data ? fmt(me.data.prices[design.product]) : "…"} so'm</span>
+            <span style={{ fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t(v.name)} {productWord(design.product)}</span>
+            <span className="small muted">{me.data ? fmt(me.data.prices[design.product]) : "…"} {t("so'm")}</span>
           </div>
-          <button className="btn" style={{ height: 52 }} onClick={() => nav.go({ name: "make", design, variant: v.key })}>Order this</button>
+          <button className="btn" style={{ height: 52 }} onClick={() => nav.go({ name: "make", design, variant: v.key })}>{t("Order this")}</button>
         </div>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { tg, haptic } from "./tg";
 import { Toaster } from "./overlay";
+import { t } from "./i18n";
 import { Feed, Create, Generating, Takes, Make, OrderView, Mine, Detail, Search, View3D, type Route, type Nav } from "./screens";
 
 function initialRoute(): Route {
@@ -254,7 +255,7 @@ export default function App() {
       })}
       <Toaster />
       {splash !== "off" && (
-        <div className={`splash ${splash === "out" ? "out" : ""}`} role="status" aria-label="Opening Forma">
+        <div className={`splash ${splash === "out" ? "out" : ""}`} role="status" aria-label={t("Opening Forma")}>
           <div className="word" aria-hidden="true">
             {"forma".split("").map((ch, i) => <span key={i} style={{ animationDelay: `${i * 70}ms` }}>{ch}</span>)}
           </div>

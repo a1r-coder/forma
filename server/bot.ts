@@ -16,26 +16,56 @@ const SHOP_NEXT: Partial<Record<OrderStatus, { status: OrderStatus; label: strin
   printing: { status: "delivering", label: "Out for delivery" },
   delivering: { status: "delivered", label: "Delivered" },
 };
-const CUSTOMER_TEXT: Partial<Record<OrderStatus, string>> = {
-  sent: "is at the print shop",
-  printing: "is being printed right now",
-  delivering: "is on its way to you",
-  delivered: "has been delivered. Enjoy it!",
+// What the bot says to customers, in English, Russian and Uzbek (Latin).
+type Lang = "en" | "ru" | "uz";
+const langOf = (code?: string): Lang => (code?.startsWith("ru") ? "ru" : code?.startsWith("uz") ? "uz" : "en");
+const TEXT = {
+  en: {
+    start: "Describe a T-shirt or hoodie. Forma designs three versions, a print shop in Tashkent makes yours, and it arrives the next day.",
+    design: "Design something",
+    track: "Track order",
+    open: "Open",
+    hoodie: "hoodie",
+    tee: "T-shirt",
+    order: (product: string, id: string, text: string) => `Your ${product} (${id}) ${text}`,
+    status: { sent: "is at the print shop", printing: "is being printed right now", delivering: "is on its way to you", delivered: "has been delivered. Enjoy it!" } as Partial<Record<OrderStatus, string>>,
+  },
+  ru: {
+    start: "Опишите футболку или худи. Forma нарисует три варианта, типография в Ташкенте напечатает ваш, и он приедет на следующий день.",
+    design: "Создать дизайн",
+    track: "Отследить заказ",
+    open: "Открыть",
+    hoodie: "худи",
+    tee: "футболка",
+    order: (product: string, id: string, text: string) => `Ваш заказ ${id} (${product}) ${text}`,
+    status: { sent: "уже в типографии", printing: "печатается прямо сейчас", delivering: "едет к вам", delivered: "доставлен. Носите с удовольствием!" } as Partial<Record<OrderStatus, string>>,
+  },
+  uz: {
+    start: "Futbolka yoki xudini tasvirlab bering. Forma uchta variant chizadi, Toshkentdagi bosmaxona sizga tayyorlaydi va u ertasi kuni yetib keladi.",
+    design: "Dizayn yaratish",
+    track: "Buyurtmani kuzatish",
+    open: "Ochish",
+    hoodie: "xudi",
+    tee: "futbolka",
+    order: (product: string, id: string, text: string) => `Buyurtmangiz ${id} (${product}) ${text}`,
+    status: { sent: "bosmaxonaga yetib keldi", printing: "hozir bosilmoqda", delivering: "sizga yo'lda", delivered: "yetkazildi. Maroqlanib kiying!" } as Partial<Record<OrderStatus, string>>,
+  },
 };
 
-function openButton(label = "Open Forma", path = "") {
+function openButton(label: string, path = "") {
   return new InlineKeyboard().webApp(label, config.webAppUrl + path);
 }
 
-function productName(o: Order) {
-  return o.product === "hoodie" ? "hoodie" : "T-shirt";
+function productName(o: Order, l: Lang = "en") {
+  return o.product === "hoodie" ? TEXT[l].hoodie : TEXT[l].tee;
 }
 
 export async function notifyCustomer(o: Order) {
-  const text = CUSTOMER_TEXT[o.status];
+  const l = langOf(store.userLang(o.userId));
+  const text = TEXT[l].status[o.status];
   if (!bot || !text) return;
   await bot.api
-    .sendMessage(o.userId, `Your ${productName(o)} (${o.id}) ${text}`, { reply_markup: openButton("Track order", `?order=${o.id}`) })
+    .sendMessage(o.userId, TEXT[l].order(productName(o, l), o.id, text), { reply_markup: openButton(TEXT[l].track, `?order=${o.id}`) })
     .catch((e) => console.error("notify customer", e.message));
 }
 
@@ -77,10 +107,8 @@ export function setupBot() {
 
   bot.command("start", async (ctx) => {
     if (ctx.from) store.touchUser(ctx.from);
-    await ctx.reply(
-      "Describe a T-shirt or hoodie. Forma designs three versions, a print shop in Tashkent makes yours, and it arrives the next day.",
-      { reply_markup: openButton("Design something") },
-    );
+    const l = langOf(store.userLang(ctx.from?.id ?? 0) ?? ctx.from?.language_code);
+    await ctx.reply(TEXT[l].start, { reply_markup: openButton(TEXT[l].design) });
   });
 
   bot.command("stats", async (ctx) => {
@@ -134,6 +162,32 @@ async function configureBotProfile() {
     // Telegram limits how often the name can change, so only set it when it differs.
     ["name", async () => ((await bot.api.getMyName()).name !== "Forma" ? bot.api.setMyName("Forma") : undefined)],
     ["commands", () => bot.api.setMyCommands([{ command: "start", description: "Open Forma" }])],
+    ["commands ru", () => bot.api.setMyCommands([{ command: "start", description: "Открыть Forma" }], { language_code: "ru" })],
+    ["commands uz", () => bot.api.setMyCommands([{ command: "start", description: "Formani ochish" }], { language_code: "uz" })],
+    [
+      "short description ru",
+      () => bot.api.setMyShortDescription("Опишите футболку или худи. Мы нарисуем, типография в Ташкенте напечатает, завтра она ваша.", { language_code: "ru" }),
+    ],
+    [
+      "short description uz",
+      () => bot.api.setMyShortDescription("Futbolka yoki xudini tasvirlang. Biz chizamiz, Toshkentdagi bosmaxona bosadi, ertaga u sizniki.", { language_code: "uz" }),
+    ],
+    [
+      "description ru",
+      () =>
+        bot.api.setMyDescription(
+          ["Превратите пару слов в футболку или худи, которые можно носить.", "", "1. Опишите идею", "2. Выберите один из трёх дизайнов", "3. Оплатите через Click или Payme", "", "Типография в Ташкенте напечатает, и заказ приедет на следующий день."].join("\n"),
+          { language_code: "ru" },
+        ),
+    ],
+    [
+      "description uz",
+      () =>
+        bot.api.setMyDescription(
+          ["Bir necha so'zni kiysa bo'ladigan futbolka yoki xudiga aylantiring.", "", "1. G'oyangizni yozing", "2. Uchta dizayndan birini tanlang", "3. Click yoki Payme orqali to'lang", "", "Toshkentdagi bosmaxona tayyorlaydi va u ertasi kuni yetib keladi."].join("\n"),
+          { language_code: "uz" },
+        ),
+    ],
     [
       "short description",
       () => bot.api.setMyShortDescription("Describe a T-shirt or hoodie. We design it, a Tashkent print shop makes it, it's yours tomorrow."),

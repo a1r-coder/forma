@@ -6,7 +6,7 @@ import type { Design, Order } from "../shared/types.ts";
 interface Data {
   designs: Design[];
   orders: Order[];
-  users: Record<string, { id: number; name: string; username?: string; firstSeen: number }>;
+  users: Record<string, { id: number; name: string; username?: string; firstSeen: number; lang?: string }>;
   seq: number;
 }
 
@@ -37,11 +37,19 @@ function save() {
 }
 
 export const store = {
-  touchUser(u: { id: number; first_name?: string; username?: string }) {
-    if (!data.users[u.id]) {
-      data.users[u.id] = { id: u.id, name: u.first_name ?? "Friend", username: u.username, firstSeen: Date.now() };
+  touchUser(u: { id: number; first_name?: string; username?: string; language_code?: string }, lang?: string) {
+    const l = lang ?? u.language_code;
+    const known = data.users[u.id];
+    if (!known) {
+      data.users[u.id] = { id: u.id, name: u.first_name ?? "Friend", username: u.username, firstSeen: Date.now(), lang: l };
+      save();
+    } else if (l && known.lang !== l) {
+      known.lang = l;
       save();
     }
+  },
+  userLang(id: number) {
+    return data.users[id]?.lang;
   },
   addDesign(d: Design) {
     data.designs.unshift(d);

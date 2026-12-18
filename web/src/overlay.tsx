@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Icon } from "./ui";
 import { haptic } from "./tg";
+import { t } from "./i18n";
 
 /* ---------- toasts: a small pill that drops in under the status bar ---------- */
 type ToastMsg = { id: number; text: string; kind: "warn" | "ok" };
@@ -66,7 +67,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   };
   return (
     <>
-      <button className={`scrim ${closing ? "out" : ""}`} aria-label="Close" onClick={onClose} />
+      <button className={`scrim ${closing ? "out" : ""}`} aria-label={t("Close")} onClick={onClose} />
       <div
         className={`sheet ${closing ? "out" : ""}`}
         role="dialog"
@@ -84,7 +85,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
           {title && (
             <div className="row" style={{ justifyContent: "center", position: "relative", minHeight: 36 }}>
               <span className="title">{title}</span>
-              <button className="circle" aria-label="Close" onClick={onClose} style={{ position: "absolute", right: 0, width: 36, height: 36 }}><Icon name="close" size={16} stroke={2.2} /></button>
+              <button className="circle" aria-label={t("Close")} onClick={onClose} style={{ position: "absolute", right: 0, width: 36, height: 36 }}><Icon name="close" size={16} stroke={2.2} /></button>
             </div>
           )}
         </div>
