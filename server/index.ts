@@ -7,6 +7,7 @@ import { store } from "./store.ts";
 import { requireUser } from "./auth.ts";
 import { generateDesigns, DesignError } from "./ai.ts";
 import { setupBot, sendToShop, createInvoiceLink } from "./bot.ts";
+import { BASICS, READY, catalogDesign } from "./catalog.ts";
 import { SIZES, type Design, type Order } from "../shared/types.ts";
 
 const app = express();
@@ -20,7 +21,8 @@ api.get("/me", (req, res) => {
 });
 
 api.get("/feed", (_req, res) => {
-  res.json(store.feed().map(publicDesign));
+  // community designs first, then Forma's ready-made ones
+  res.json({ basics: BASICS, designs: [...store.feed().map(publicDesign), ...READY] });
 });
 
 // simple per-user limit so one person can't burn the AI budget
@@ -66,7 +68,7 @@ api.post("/designs", async (req, res) => {
 api.get("/designs/mine", (req, res) => res.json(store.designsBy(req.user!.id)));
 
 api.get("/designs/:id", (req, res) => {
-  const d = store.getDesign(req.params.id);
+  const d = store.getDesign(req.params.id) ?? catalogDesign(req.params.id);
   if (!d) return res.status(404).json({ error: "Design not found" });
   res.json(d.userId === req.user!.id ? d : publicDesign(d));
 });
@@ -82,7 +84,7 @@ const CreateOrder = z.object({
 api.post("/orders", async (req, res) => {
   const body = CreateOrder.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Add your phone and delivery address." });
-  const d = store.getDesign(body.data.designId);
+  const d = store.getDesign(body.data.designId) ?? catalogDesign(body.data.designId);
   if (!d || !d.variants.some((v) => v.key === body.data.variant)) return res.status(404).json({ error: "Design not found" });
   const order: Order = {
     id: store.nextOrderId(),
@@ -138,7 +140,7 @@ function publicDesign(d: Design) {
   return { ...d, userId: 0 };
 }
 function withDesign(o: Order) {
-  const d = store.getDesign(o.designId);
+  const d = store.getDesign(o.designId) ?? catalogDesign(o.designId);
   return { ...o, design: d ? publicDesign(d) : null };
 }
 

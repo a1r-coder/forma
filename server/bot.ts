@@ -1,6 +1,7 @@
 import { Bot, InlineKeyboard, InputFile } from "grammy";
 import { config } from "./config.ts";
 import { store } from "./store.ts";
+import { catalogDesign } from "./catalog.ts";
 import type { Order, OrderStatus } from "../shared/types.ts";
 
 export const bot = config.botToken ? new Bot(config.botToken) : null;
@@ -39,18 +40,18 @@ export async function sendToShop(o: Order) {
   const order = store.getOrder(o.id)!;
   void notifyCustomer(order);
   if (!bot || !config.shopChatId) return;
-  const design = store.getDesign(order.designId);
+  const design = store.getDesign(order.designId) ?? catalogDesign(order.designId);
   const variant = design?.variants.find((v) => v.key === order.variant);
   const caption = [
     `New order ${order.id}`,
     `${productName(order)} · ${order.size} · ${order.qty} pc`,
-    `Blank colour: ${variant?.garmentColor ?? "?"} · Print: chest, DTF`,
+    `Blank colour: ${variant?.garmentColor ?? "?"} · ${design?.brief.print === "No print" ? "No print (plain blank)" : "Print: chest, DTF"}`,
     `Phone: ${order.phone ?? "-"}`,
     `Address: ${order.address ?? "-"}`,
   ].join("\n");
   const kb = new InlineKeyboard().text("Mark printing", `st:${order.id}:printing`);
   try {
-    if (variant) {
+    if (variant && design?.brief.print !== "No print") {
       await bot.api.sendDocument(config.shopChatId, new InputFile(Buffer.from(variant.svg), `${order.id}-${variant.key}.svg`), {
         caption,
         reply_markup: kb,
