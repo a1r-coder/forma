@@ -131,16 +131,26 @@ export function setupBot() {
 async function configureBotProfile() {
   if (!bot) return;
   const steps: [string, () => Promise<unknown>][] = [
+    // Telegram limits how often the name can change, so only set it when it differs.
+    ["name", async () => ((await bot.api.getMyName()).name !== "Forma" ? bot.api.setMyName("Forma") : undefined)],
     ["commands", () => bot.api.setMyCommands([{ command: "start", description: "Open Forma" }])],
     [
       "short description",
-      () => bot.api.setMyShortDescription("Describe a T-shirt or hoodie. AI designs it, Tashkent prints it, next-day delivery."),
+      () => bot.api.setMyShortDescription("Describe a T-shirt or hoodie. We design it, a Tashkent print shop makes it, it's yours tomorrow."),
     ],
     [
       "description",
       () =>
         bot.api.setMyDescription(
-          "Forma turns a few words into a print-ready T-shirt or hoodie. Pick one of three designs, pay with Click or Payme, and a print shop in Tashkent delivers it the next day.",
+          [
+            "Turn a few words into a T-shirt or hoodie you can wear.",
+            "",
+            "1. Describe your idea",
+            "2. Pick one of three designs",
+            "3. Pay with Click or Payme",
+            "",
+            "A print shop in Tashkent makes it, and it arrives the next day.",
+          ].join("\n"),
         ),
     ],
   ];
