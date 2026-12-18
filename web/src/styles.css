@@ -139,6 +139,8 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 .splash .word { font-family: "EB Garamond", Georgia, serif; font-style: italic; font-weight: 500; font-size: 76px; line-height: 1.15; letter-spacing: -1px; display: flex; padding-bottom: 8px; }
 .splash .word span { display: inline-block; animation: letter .6s var(--ease) both; }
 @keyframes letter { from { opacity: 0; transform: translateY(18px); filter: blur(6px); } }
+.spin-ring { width: 18px; height: 18px; border-radius: 999px; border: 2.5px solid color-mix(in srgb, var(--ink) 18%, transparent); border-top-color: var(--ink); animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

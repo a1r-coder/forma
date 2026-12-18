@@ -49,7 +49,61 @@ function useLoad<T>(key: string, fn: () => Promise<T>) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, n]);
-  return { data, error, reload: () => setN((x) => x + 1) };
+  const refresh = async () => {
+    const d = await fn();
+    cache.set(key, d);
+    setData(d);
+    setError(null);
+  };
+  return { data, error, reload: () => setN((x) => x + 1), refresh };
+}
+
+/* ---------- pull to refresh ---------- */
+const PULL_TRIGGER = 72;
+function Pull({ onRefresh, children }: { onRefresh: () => Promise<unknown>; children: React.ReactNode }) {
+  const [pull, setPull] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const from = useRef<number | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const scroller = () => box.current?.closest(".scroller") as HTMLElement | null;
+  const onStart = (e: React.TouchEvent) => {
+    if (busy || (scroller()?.scrollTop ?? 0) > 0) return;
+    from.current = e.touches[0].clientY;
+  };
+  const onMove = (e: React.TouchEvent) => {
+    if (from.current === null) return;
+    const dy = e.touches[0].clientY - from.current;
+    if (dy <= 0) return setPull(0);
+    const eased = Math.min(130, dy * 0.5); // resistance, like iOS
+    if (eased >= PULL_TRIGGER && pull < PULL_TRIGGER) haptic();
+    setPull(eased);
+  };
+  const onEnd = async () => {
+    if (from.current === null) return;
+    from.current = null;
+    if (pull < PULL_TRIGGER) return setPull(0);
+    setBusy(true);
+    setPull(56);
+    try {
+      await Promise.all([onRefresh(), new Promise((r) => setTimeout(r, 600))]);
+    } finally {
+      setBusy(false);
+      setPull(0);
+    }
+  };
+  const progress = Math.min(1, pull / PULL_TRIGGER);
+  const moving = from.current !== null;
+  return (
+    <div ref={box} onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onEnd} style={{ position: "relative" }}>
+      <div aria-hidden={!busy} role={busy ? "status" : undefined} aria-label={busy ? "Refreshing" : undefined}
+        style={{ position: "absolute", left: "50%", top: 0, width: 40, height: 40, marginLeft: -20, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center",
+          background: "var(--glass)", border: "1px solid var(--nav-border)", boxShadow: "var(--glass-shadow)", color: "var(--ink)",
+          opacity: pull > 6 || busy ? 1 : 0, transform: `translateY(${pull - 46}px) scale(${0.6 + 0.4 * progress})`, transition: moving ? "none" : "transform .3s var(--ease), opacity .2s" }}>
+        {busy ? <span className="spin-ring" /> : <span style={{ display: "flex", transform: `rotate(${progress * 180}deg)` }}><Icon name="up" size={18} stroke={2.2} /></span>}
+      </div>
+      <div style={{ transform: `translateY(${pull}px)`, transition: moving ? "none" : "transform .3s var(--ease)" }}>{children}</div>
+    </div>
+  );
 }
 
 /* ---------- bottom nav ---------- */
@@ -203,13 +257,14 @@ function HowOrdersMove() {
 
 /* ---------- 1. Feed ---------- */
 export function Feed({ nav }: { nav: Nav }) {
-  const { data, error, reload } = useLoad("feed", api.feed);
+  const { data, error, reload, refresh } = useLoad("feed", api.feed);
   const [chip, setChip] = useState<"all" | Product>("all");
   const [menu, setMenu] = useState(false);
   const items = useMemo(() => (data?.designs ?? []).filter((d) => chip === "all" || d.product === chip), [data, chip]);
   const basics = useMemo(() => (data?.basics ?? []).filter((d) => chip === "all" || d.product === chip), [data, chip]);
   return (
     <div className="screen">
+      <Pull onRefresh={refresh}>
       <div className="row">
         <button className="circle" aria-label="Open menu" onClick={() => setMenu(true)}><Icon name="menu" /></button>
         <button className="search" onClick={() => nav.go({ name: "search" })}>
@@ -233,6 +288,7 @@ export function Feed({ nav }: { nav: Nav }) {
         <Empty title="Be the first." text="Pick an idea to start from, or describe your own." cta="Describe your own" onCta={() => nav.go({ name: "create" })}><Starters nav={nav} /></Empty>
       )}
       {data && items.length > 0 && <Masonry items={items} onOpen={(d) => nav.go({ name: "detail", design: d })} />}
+      </Pull>
       <BottomNav nav={nav} active="home" />
       {menu && <Menu nav={nav} onClose={() => setMenu(false)} />}
     </div>
@@ -728,6 +784,7 @@ export function Mine({ nav, tab: t0 = "designs" }: { nav: Nav; tab?: "designs" |
   const orders = useLoad("orders", api.orders);
   return (
     <div className="screen">
+      <Pull onRefresh={() => (tab === "designs" ? designs.refresh() : orders.refresh())}>
       <div className="row between"><span className="circle" style={{ visibility: "hidden" }} /><span className="title">My designs</span><span className="circle" style={{ visibility: "hidden" }} /></div>
       <div className="row" style={{ padding: 4, borderRadius: 999, background: "var(--soft)", margin: "16px 0 14px", gap: 0 }}>
         {(["designs", "orders"] as const).map((x) => (
@@ -740,6 +797,7 @@ export function Mine({ nav, tab: t0 = "designs" }: { nav: Nav; tab?: "designs" |
       {tab === "orders" && (!orders.data ? <div className="shimmer" style={{ height: 120, borderRadius: 22 }} /> : orders.data.length === 0
         ? <Empty title="No orders yet." text="When you order something, you can follow it here." cta="Browse designs" onCta={() => nav.root({ name: "feed" })}><HowOrdersMove /></Empty>
         : <div className="col stagger" style={{ gap: 10 }}>{orders.data.map((o) => <OrderRow key={o.id} o={o} onOpen={() => nav.go({ name: "order", id: o.id })} />)}</div>)}
+      </Pull>
       <BottomNav nav={nav} active="mine" />
     </div>
   );
