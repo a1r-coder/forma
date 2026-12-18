@@ -822,7 +822,7 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
           <span className="label">Size</span>
           <div className="row" style={{ gap: 6 }}>
             {SIZES.map((s) => (
-              <button key={s} aria-pressed={s === size} onClick={() => setSize(s)} style={{ width: 56, height: 44, borderRadius: 14, border: s === size ? "none" : "1px solid var(--line)", background: s === size ? "var(--ink)" : "#fff", color: s === size ? "#fff" : "var(--ink)", fontWeight: s === size ? 600 : 400, cursor: "pointer" }}>{s}</button>
+              <button key={s} aria-pressed={s === size} onClick={() => setSize(s)} style={{ width: 56, height: 44, borderRadius: 14, border: s === size ? "none" : "1px solid var(--line)", background: s === size ? "var(--ink)" : "var(--surface)", color: s === size ? "var(--on-ink)" : "var(--ink)", fontWeight: s === size ? 600 : 400, cursor: "pointer" }}>{s}</button>
             ))}
           </div>
         </div>
@@ -987,7 +987,7 @@ export function Mine({ nav, tab: t0 = "designs" }: { nav: Nav; tab?: "designs" |
       <div className="row between" style={{ minHeight: 48 }}>
         <div className="row" style={{ gap: 14, paddingLeft: 4 }}>
           {(["designs", "orders"] as const).map((x) => (
-            <button key={x} aria-pressed={tab === x} onClick={() => (haptic(), setTab(x))} style={{ border: "none", background: "none", padding: 0, fontSize: 24, fontWeight: 700, letterSpacing: -0.6, color: tab === x ? "var(--ink)" : "color-mix(in srgb, var(--ink) 32%, transparent)", cursor: "pointer", transition: "color .2s" }}>
+            <button key={x} aria-pressed={tab === x} onClick={() => (haptic(), setTab(x))} style={{ border: "none", background: "none", padding: 0, fontSize: 24, fontWeight: 700, letterSpacing: -0.6, color: tab === x ? "var(--ink)" : "var(--muted)", cursor: "pointer", transition: "color .2s" }}>
               {x === "designs" ? "Designs" : "Orders"}
             </button>
           ))}

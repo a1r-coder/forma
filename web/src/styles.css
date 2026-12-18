@@ -176,9 +176,9 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 .topbar .topbar-gap { flex: 0 0 0; transition: flex-grow .35s var(--ease); }
 .topbar.compact .topbar-gap { flex-grow: 1; }
 .topbar .search { flex: 1 1 auto; transition: flex-grow .35s var(--ease), flex-basis .35s var(--ease), padding .35s var(--ease), border-color .2s, box-shadow .2s; overflow: hidden; position: relative; }
-.topbar.compact .search { flex: 0 0 48px; padding: 0 14px; }
+.topbar.compact .search { flex: 0 0 48px; padding: 0; gap: 0; justify-content: center; }
 .search .search-icon { display: none; }
-.topbar.compact .search .search-f, .topbar.compact .search input { opacity: 0; width: 0; }
+.topbar.compact .search .search-f, .topbar.compact .search input { opacity: 0; width: 0 !important; min-width: 0; flex: 0 0 0 !important; padding: 0; margin: 0; }
 .topbar.compact .search .search-icon { display: flex; animation: fade-in .25s ease both; }
 .topbar .search-f, .topbar .search input { transition: opacity .2s ease; }
 .topbar.compact .circle { transform: scale(.92); }
@@ -201,3 +201,4 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 /* zoom a page out of the card that was tapped */
 @keyframes zoom-in { from { clip-path: var(--from); } to { clip-path: inset(0 0 0 0 round 0); } }
 .layer-zoom { animation: zoom-in .38s cubic-bezier(.2,.8,.2,1) both; }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }

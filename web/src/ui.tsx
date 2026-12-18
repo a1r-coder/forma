@@ -180,7 +180,8 @@ export const bgFor = (hex: string) => {
   const n = parseInt(hex.slice(1), 16);
   if (document.documentElement.dataset.theme === "dark") {
     // dark cards: a deep tint of the garment colour, lifted so dark garments stay visible
-    const mixD = (c: number) => Math.round(38 + (c - 38) * 0.22);
+    // deep card with a faint tint of the garment, never a mid grey
+    const mixD = (c: number) => Math.round(30 + (c - 30) * 0.1);
     return `rgb(${mixD(n >> 16)}, ${mixD((n >> 8) & 255)}, ${mixD(n & 255)})`;
   }
   // light blanks (white, cream) need a darker card so the garment stays visible
