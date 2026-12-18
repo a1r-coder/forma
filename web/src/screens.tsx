@@ -1391,10 +1391,35 @@ export function View3D({ nav, design, variant }: { nav: Nav; design: Design; var
   // never re-renders the two garment drawings.
   const angle = useRef(0);
   const spinner = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const model = useRef<{ setAngle(d: number): void } | null>(null);
+  // "3d": the real model is showing; "flat": WebGL failed, so the two photos flip instead
+  const [mode, setMode] = useState<"loading" | "3d" | "flat">("loading");
   const turn = (a: number) => {
     angle.current = a;
+    model.current?.setAngle(a);
     if (spinner.current) spinner.current.style.transform = `rotateY(${a}deg)`;
   };
+  useEffect(() => {
+    let gone = false;
+    let dispose = () => {};
+    import("./garment3d")
+      .then(({ mountGarment }) => mountGarment(stage.current!, design.product, v))
+      .then((m) => {
+        if (gone) return m.dispose();
+        model.current = m;
+        dispose = m.dispose;
+        m.setAngle(angle.current);
+        setMode("3d");
+      })
+      .catch((e) => (console.warn("3D view", e), !gone && setMode("flat")));
+    return () => {
+      gone = true;
+      model.current = null;
+      dispose();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [design.id, v.key]);
   const dragFrom = useRef<{ x: number; a: number } | null>(null);
   useEffect(() => {
     if (!auto) return;
@@ -1427,11 +1452,17 @@ export function View3D({ nav, design, variant }: { nav: Nav; design: Design; var
         onPointerMove={(e) => dragFrom.current && turn(dragFrom.current.a + (e.clientX - dragFrom.current.x) * 0.8)}
         onPointerUp={() => (dragFrom.current = null)}
       >
-        <div style={{ perspective: 1100, width: 260, height: 260 }}>
-          <div ref={spinner} style={{ position: "relative", width: "100%", height: "100%", transformStyle: "preserve-3d", transform: "rotateY(0deg)", willChange: "transform" }}>
-            <div style={face("front")}><Mockup product={design.product} variant={v} side="front" /></div>
-            <div style={face("back")}><Mockup product={design.product} variant={v} side="back" /></div>
-          </div>
+        <div style={{ position: "relative", width: "min(92vw, 380px)", height: "min(92vw, 380px)" }}>
+          <div ref={stage} aria-hidden={mode !== "3d"} style={{ position: "absolute", inset: 0, opacity: mode === "3d" ? 1 : 0, transition: "opacity .4s ease" }} />
+          {mode === "loading" && <div className="shimmer" style={{ position: "absolute", inset: "18%", borderRadius: 40 }} />}
+          {mode === "flat" && (
+            <div style={{ perspective: 1100, position: "absolute", inset: "8%" }}>
+              <div ref={spinner} style={{ position: "relative", width: "100%", height: "100%", transformStyle: "preserve-3d", transform: `rotateY(${angle.current}deg)`, willChange: "transform" }}>
+                <div style={face("front")}><Mockup product={design.product} variant={v} side="front" /></div>
+                <div style={face("back")}><Mockup product={design.product} variant={v} side="back" /></div>
+              </div>
+            </div>
+          )}
         </div>
         <span aria-hidden="true" style={{ marginTop: 26, width: 180, height: 22, borderRadius: "50%", background: "radial-gradient(closest-side, rgba(14,15,16,.22), rgba(14,15,16,0))" }} />
         <span className="small row" style={{ gap: 8, marginTop: 18, color: "var(--text2)" }}><Icon name="remix" size={16} stroke={2} />{t("Drag to turn it around")}</span>
