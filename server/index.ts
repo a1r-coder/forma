@@ -10,7 +10,7 @@ import { requireUser } from "./auth.ts";
 import { generateDesigns, DesignError } from "./ai.ts";
 import { adminRouter } from "./admin.ts";
 import { shopRouter } from "./shop.ts";
-import { setupBot, sendToShop, createInvoiceLink, botUsername, stopBot } from "./bot.ts";
+import { setupBot, sendToShop, createInvoiceLink, createPlanInvoiceLink, planActivated, botUsername, stopBot } from "./bot.ts";
 import { BASICS, READY, catalogDesign } from "./catalog.ts";
 import { SIZES, type Design, type Order } from "../shared/types.ts";
 
@@ -24,7 +24,7 @@ api.get("/feed", (_req, res) => {
   res.json({ basics: BASICS, designs: [...store.feed().map(publicDesign), ...READY] });
 });
 api.get("/public/config", (_req, res) => {
-  res.json({ prices: config.prices, bot: botUsername() });
+  res.json({ prices: config.prices, plan: config.plan, bot: botUsername() });
 });
 
 api.get("/search", (req, res) => {
@@ -42,7 +42,7 @@ api.get("/search", (req, res) => {
 api.use(requireUser);
 
 api.get("/me", (req, res) => {
-  res.json({ user: req.user, prices: config.prices, demoPayments: demoPayments() });
+  res.json({ user: req.user, prices: config.prices, plan: config.plan, allowance: store.allowance(req.user!.id), demoPayments: demoPayments() });
 });
 
 // The Mini App calls this once when it opens: the Telegram user is registered
@@ -74,6 +74,8 @@ api.post("/designs", async (req, res) => {
   const body = CreateDesign.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Describe your idea in a few words." });
   if (!allowGenerate(req.user!.id)) return res.status(429).json({ error: "You've made a lot of designs this hour. Try again a bit later." });
+  const from = store.spendDesign(req.user!.id);
+  if (!from) return res.status(402).json({ error: "You've used your free designs.", code: "limit", allowance: store.allowance(req.user!.id) });
   try {
     const out = await generateDesigns(body.data.prompt, body.data.product, { color: body.data.color, placement: body.data.placement }, store.userLang(req.user!.id));
     const design: Design = {
@@ -89,6 +91,8 @@ api.post("/designs", async (req, res) => {
     store.addDesign(design);
     res.json(design);
   } catch (e) {
+    // Nothing was made, so the design is given back.
+    store.refundDesign(req.user!.id, from);
     if (e instanceof DesignError) return res.status(422).json({ error: e.message });
     console.error("generate", e);
     res.status(502).json({ error: "Designing failed. Please try again." });
@@ -155,6 +159,34 @@ api.post("/orders/:id/demo-pay", async (req, res) => {
     await sendToShop(store.getOrder(o.id)!);
   }
   res.json(store.getOrder(o.id));
+});
+
+// Forma Plus: paid once with Click or Payme, on for 30 days.
+api.post("/plan", async (req, res) => {
+  const p = store.addPlanPurchase(req.user!.id);
+  let invoiceLink: string | null = null;
+  if (!demoPayments()) {
+    try {
+      invoiceLink = await createPlanInvoiceLink(p);
+    } catch (e) {
+      console.error("plan invoice", e);
+      return res.status(502).json({ error: "Payment is unavailable right now." });
+    }
+  }
+  res.json({ purchase: p, invoiceLink });
+});
+api.get("/plan/:id", (req, res) => {
+  const p = store.getPlanPurchase(req.params.id);
+  if (!p || p.userId !== req.user!.id) return res.status(404).json({ error: "Not found" });
+  res.json({ purchase: p, allowance: store.allowance(req.user!.id) });
+});
+// Used only while no payment provider is set up (hackathon demo).
+api.post("/plan/:id/demo-pay", async (req, res) => {
+  if (!demoPayments()) return res.status(403).json({ error: "Demo payments are off." });
+  const p = store.getPlanPurchase(req.params.id);
+  if (!p || p.userId !== req.user!.id) return res.status(404).json({ error: "Not found" });
+  if (store.activatePlan(p.id)) void planActivated(p.userId);
+  res.json({ purchase: store.getPlanPurchase(p.id), allowance: store.allowance(req.user!.id) });
 });
 
 api.get("/orders", (req, res) => res.json(store.ordersBy(req.user!.id).map(withDesign)));

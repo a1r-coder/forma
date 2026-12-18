@@ -1,7 +1,8 @@
 import fs from "node:fs";
+import crypto from "node:crypto";
 import path from "node:path";
 import { config } from "./config.ts";
-import type { Design, Order } from "../shared/types.ts";
+import type { Allowance, Design, Order, PlanPurchase } from "../shared/types.ts";
 
 export interface User {
   id: number;
@@ -11,17 +12,21 @@ export interface User {
   lastSeen?: number;
   opens?: number; // times the Mini App was opened
   lang?: string;
+  gens?: number; // free designs left (free tries plus order bonuses); config.plan.free when missing
+  planUntil?: number; // Forma Plus is on until this time
+  planLeft?: number; // designs left on Forma Plus
 }
 
 interface Data {
   designs: Design[];
   orders: Order[];
   users: Record<string, User>;
+  plans: PlanPurchase[];
   seq: number;
 }
 
 const file = path.join(config.dataDir, "forma.json");
-let data: Data = { designs: [], orders: [], users: {}, seq: 41 };
+let data: Data = { designs: [], orders: [], users: {}, plans: [], seq: 41 };
 
 try {
   data = { ...data, ...JSON.parse(fs.readFileSync(file, "utf8")) };
@@ -44,6 +49,14 @@ function save() {
     timer = null;
     flush();
   }, 200);
+}
+
+const DAY = 86400000;
+const planOn = (u: User) => (u.planUntil ?? 0) > Date.now();
+function allowanceOf(u: User | undefined): Allowance {
+  const free = u?.gens ?? config.plan.free;
+  const plan = u && planOn(u) ? { until: u.planUntil!, left: u.planLeft ?? 0 } : null;
+  return { left: free + (plan?.left ?? 0), free, plan };
 }
 
 export const store = {
@@ -72,7 +85,6 @@ export const store = {
   },
   // Everything the admin panel shows, worked out from the saved data.
   adminStats() {
-    const DAY = 86400000;
     const now = Date.now();
     const users = Object.values(data.users);
     const paid = data.orders.filter((o) => o.status !== "awaiting_payment" && o.status !== "cancelled");
@@ -108,6 +120,9 @@ export const store = {
         paidOrders: paid.length,
         revenue,
         avgOrder: paid.length ? Math.round(revenue / paid.length) : 0,
+        plansActive: users.filter(planOn).length,
+        plansSold: data.plans.filter((p) => p.status === "paid").length,
+        planRevenue: data.plans.filter((p) => p.status === "paid").reduce((s, p) => s + p.amount, 0),
       },
       funnel: { users: users.length, designers: designers.size, buyers: buyers.size },
       daily,
@@ -124,6 +139,52 @@ export const store = {
   },
   userLang(id: number) {
     return data.users[id]?.lang;
+  },
+  allowance(id: number) {
+    return allowanceOf(data.users[id]);
+  },
+  // Takes one design from Forma Plus first, then from the free ones.
+  // Returns where it came from (to give it back if designing fails), or null when none are left.
+  spendDesign(id: number): "plan" | "free" | null {
+    const u = data.users[id];
+    if (!u) return null;
+    let from: "plan" | "free";
+    if (planOn(u) && (u.planLeft ?? 0) > 0) (u.planLeft = u.planLeft! - 1), (from = "plan");
+    else if ((u.gens ?? config.plan.free) > 0) (u.gens = (u.gens ?? config.plan.free) - 1), (from = "free");
+    else return null;
+    save();
+    return from;
+  },
+  refundDesign(id: number, from: "plan" | "free") {
+    const u = data.users[id];
+    if (!u) return;
+    if (from === "plan") u.planLeft = (u.planLeft ?? 0) + 1;
+    else u.gens = (u.gens ?? config.plan.free) + 1;
+    save();
+  },
+  addPlanPurchase(userId: number) {
+    const p: PlanPurchase = { id: `P-${crypto.randomUUID().slice(0, 8)}`, userId, amount: config.plan.price, status: "awaiting_payment", createdAt: Date.now() };
+    data.plans.unshift(p);
+    save();
+    return p;
+  },
+  getPlanPurchase(id: string) {
+    return data.plans.find((p) => p.id === id);
+  },
+  // Marks a Forma Plus payment as paid and switches the plan on (or adds 30 days and 50 designs to one that is on).
+  // Returns false if it was already paid, so a repeated payment message does nothing.
+  activatePlan(id: string) {
+    const p = data.plans.find((x) => x.id === id);
+    if (!p || p.status === "paid") return false;
+    const u = data.users[p.userId];
+    if (!u) return false;
+    const on = planOn(u);
+    p.status = "paid";
+    p.paidAt = Date.now();
+    u.planUntil = (on ? u.planUntil! : Date.now()) + config.plan.days * DAY;
+    u.planLeft = (on ? u.planLeft ?? 0 : 0) + config.plan.designs;
+    save();
+    return true;
   },
   addDesign(d: Design) {
     data.designs.unshift(d);
@@ -170,6 +231,11 @@ export const store = {
     const o = data.orders.find((x) => x.id === id);
     if (!o) return undefined;
     if (patch.status && patch.status !== o.status) o.history.push({ status: patch.status, at: Date.now() });
+    // A paid order earns a few more free designs.
+    if (patch.status === "paid" && o.status === "awaiting_payment") {
+      const u = data.users[o.userId];
+      if (u) u.gens = (u.gens ?? config.plan.free) + config.plan.orderBonus;
+    }
     Object.assign(o, patch);
     save();
     return o;

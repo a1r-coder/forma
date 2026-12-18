@@ -211,11 +211,11 @@
     const tile = (label, value, sub) => `<div class="card tile"><span class="small muted">${label}</span><b class="num">${value}</b><span class="small muted">${sub || "&nbsp;"}</span></div>`;
     $("tiles").innerHTML = [
       tile("Users", fmt(t.users), `+${fmt(t.newUsers7d)} this week`),
-      tile("Active today", fmt(t.active24h), `${fmt(t.active7d)} this week`),
-      tile("App opens", fmt(t.opens)),
+      tile("Active today", fmt(t.active24h), `${fmt(t.active7d)} this week · ${fmt(t.opens)} opens`),
       tile("Designs", fmt(t.designs), `${fmt(t.designs24h)} today`),
       tile("Paid orders", fmt(t.paidOrders), `${fmt(t.orders)} started`),
-      tile("Revenue, so'm", fmt(t.revenue), t.avgOrder ? `avg ${fmt(t.avgOrder)}` : ""),
+      tile("Revenue, so'm", fmt(t.revenue + (t.planRevenue || 0)), `${fmt(t.revenue)} orders · ${fmt(t.planRevenue || 0)} Plus`),
+      tile("Forma Plus", fmt(t.plansActive || 0), `${fmt(t.plansSold || 0)} sold`),
     ].join("");
     drawChart();
     $("funnel").innerHTML = bars([["Opened the app", d.funnel.users], ["Made a design", d.funnel.designers], ["Paid for an order", d.funnel.buyers]]);

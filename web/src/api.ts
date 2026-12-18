@@ -1,8 +1,15 @@
 import { tg } from "./tg";
 import { t, lang } from "./i18n";
-import type { Design, Order } from "../../shared/types";
+import type { Allowance, Design, Order, PlanInfo, PlanPurchase } from "../../shared/types";
 
 export type OrderWithDesign = Order & { design: Design | null };
+
+// An API error. code "limit" means no designs are left (show Forma Plus).
+export class ApiError extends Error {
+  constructor(message: string, public code?: string) {
+    super(message);
+  }
+}
 
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -11,14 +18,17 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { "content-type": "application/json", "x-telegram-init-data": tg?.initData ?? "", "x-forma-lang": lang, ...(init?.headers ?? {}) },
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(t(body.error ?? "Something went wrong. Please try again."));
+  if (!res.ok) throw new ApiError(t(body.error ?? "Something went wrong. Please try again."), body.code);
   return body as T;
 }
 
 export const api = {
   hello: () => call<{ ok: boolean }>("/hello", { method: "POST" }),
-  me: () => call<{ user: { first_name?: string }; prices: { tee: number; hoodie: number }; demoPayments: boolean }>("/me"),
-  publicConfig: () => call<{ prices: { tee: number; hoodie: number }; bot: string }>("/public/config"),
+  me: () => call<{ user: { first_name?: string }; prices: { tee: number; hoodie: number }; plan: PlanInfo; allowance: Allowance; demoPayments: boolean }>("/me"),
+  publicConfig: () => call<{ prices: { tee: number; hoodie: number }; plan: PlanInfo; bot: string }>("/public/config"),
+  buyPlan: () => call<{ purchase: PlanPurchase; invoiceLink: string | null }>("/plan", { method: "POST" }),
+  planPurchase: (id: string) => call<{ purchase: PlanPurchase; allowance: Allowance }>(`/plan/${id}`),
+  demoPayPlan: (id: string) => call<{ purchase: PlanPurchase; allowance: Allowance }>(`/plan/${id}/demo-pay`, { method: "POST" }),
   feed: () => call<{ basics: Design[]; designs: Design[] }>("/feed"),
   search: (q: string) => call<Design[]>(`/search?q=${encodeURIComponent(q)}`),
   myDesigns: () => call<Design[]>("/designs/mine"),

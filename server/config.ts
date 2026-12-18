@@ -16,5 +16,14 @@ export const config = {
     tee: Number(process.env.PRICE_TEE_UZS ?? 150000),
     hoodie: Number(process.env.PRICE_HOODIE_UZS ?? 250000),
   },
+  // Designing costs an AI call each time, so it is limited: a few free tries,
+  // then Forma Plus (paid once for 30 days). Every paid order adds a few more.
+  plan: {
+    price: Number(process.env.PRICE_PLAN_UZS ?? 49000),
+    designs: 50,
+    days: 30,
+    free: 3,
+    orderBonus: 5,
+  },
 };
 export const demoPayments = () => !config.providerToken;

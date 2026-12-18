@@ -3,7 +3,7 @@ import { config } from "./config.ts";
 import { store } from "./store.ts";
 import { catalogDesign } from "./catalog.ts";
 import { approveLogin } from "./weblogin.ts";
-import type { Order, OrderStatus } from "../shared/types.ts";
+import type { Order, OrderStatus, PlanPurchase } from "../shared/types.ts";
 
 export const bot = config.botToken ? new Bot(config.botToken) : null;
 let username = "";
@@ -29,6 +29,7 @@ const TEXT = {
     hoodie: "hoodie",
     tee: "T-shirt",
     order: (product: string, id: string, text: string) => `Your ${product} (${id}) ${text}`,
+    plan: (n: number, until: string) => `Forma Plus is on: ${n} designs until ${until}.`,
     status: { sent: "is at the print shop", printing: "is being printed right now", delivering: "is on its way to you", delivered: "has been delivered. Enjoy it!" } as Partial<Record<OrderStatus, string>>,
   },
   ru: {
@@ -39,6 +40,7 @@ const TEXT = {
     hoodie: "худи",
     tee: "футболка",
     order: (product: string, id: string, text: string) => `Ваш заказ ${id} (${product}) ${text}`,
+    plan: (n: number, until: string) => `Forma Plus подключён: ${n} дизайнов до ${until}.`,
     status: { sent: "уже в типографии", printing: "печатается прямо сейчас", delivering: "едет к вам", delivered: "доставлен. Носите с удовольствием!" } as Partial<Record<OrderStatus, string>>,
   },
   uz: {
@@ -49,6 +51,7 @@ const TEXT = {
     hoodie: "xudi",
     tee: "futbolka",
     order: (product: string, id: string, text: string) => `Buyurtmangiz ${id} (${product}) ${text}`,
+    plan: (n: number, until: string) => `Forma Plus yoqildi: ${until} gacha ${n} ta dizayn.`,
     status: { sent: "bosmaxonaga yetib keldi", printing: "hozir bosilmoqda", delivering: "sizga yo'lda", delivered: "yetkazildi. Maroqlanib kiying!" } as Partial<Record<OrderStatus, string>>,
   },
 };
@@ -68,6 +71,17 @@ export async function notifyCustomer(o: Order) {
   await bot.api
     .sendMessage(o.userId, TEXT[l].order(productName(o, l), o.id, text), { reply_markup: openButton(TEXT[l].track, `?order=${o.id}`) })
     .catch((e) => console.error("notify customer", e.message));
+}
+
+// Tells someone their Forma Plus is on, with how many designs and until when.
+export async function planActivated(userId: number) {
+  const l = langOf(store.userLang(userId));
+  const a = store.allowance(userId);
+  if (!bot || !a.plan) return;
+  const until = new Date(a.plan.until).toLocaleDateString(l === "en" ? "en-GB" : l === "ru" ? "ru-RU" : "uz-Latn-UZ", { day: "numeric", month: "long", timeZone: "Asia/Tashkent" });
+  await bot.api
+    .sendMessage(userId, TEXT[l].plan(a.plan.left, until), { reply_markup: openButton(TEXT[l].design) })
+    .catch((e) => console.error("notify plan", e.message));
 }
 
 // Called once an order is paid: posts it to the print shop group with the print file.
@@ -151,13 +165,26 @@ export function setupBot() {
 
   // Payments through Telegram: approve if the order still waits for payment.
   bot.on("pre_checkout_query", async (ctx) => {
-    const o = store.getOrder(ctx.preCheckoutQuery.invoice_payload);
+    const id = ctx.preCheckoutQuery.invoice_payload;
+    if (id.startsWith("P-")) {
+      const p = store.getPlanPurchase(id);
+      if (p && p.status === "awaiting_payment") await ctx.answerPreCheckoutQuery(true);
+      else await ctx.answerPreCheckoutQuery(false, { error_message: "This payment is no longer available." });
+      return;
+    }
+    const o = store.getOrder(id);
     if (o && o.status === "awaiting_payment") await ctx.answerPreCheckoutQuery(true);
     else await ctx.answerPreCheckoutQuery(false, { error_message: "This order is no longer available." });
   });
 
   bot.on("message:successful_payment", async (ctx) => {
-    const o = store.getOrder(ctx.message.successful_payment.invoice_payload);
+    const id = ctx.message.successful_payment.invoice_payload;
+    if (id.startsWith("P-")) {
+      const p = store.getPlanPurchase(id);
+      if (p && store.activatePlan(id)) await planActivated(p.userId);
+      return;
+    }
+    const o = store.getOrder(id);
     if (!o || o.status !== "awaiting_payment") return;
     store.updateOrder(o.id, { status: "paid" });
     await sendToShop(store.getOrder(o.id)!);
@@ -256,5 +283,18 @@ export async function createInvoiceLink(o: Order, title: string) {
     config.providerToken,
     "UZS",
     [{ label: title, amount: o.amount * 100 }],
+  );
+}
+
+export async function createPlanInvoiceLink(p: PlanPurchase) {
+  if (!bot) throw new Error("Bot is not configured");
+  const { designs, days } = config.plan;
+  return bot.api.createInvoiceLink(
+    "Forma Plus",
+    `${designs} designs for ${days} days. Paid once, no automatic renewal.`,
+    p.id,
+    config.providerToken,
+    "UZS",
+    [{ label: "Forma Plus", amount: p.amount * 100 }],
   );
 }

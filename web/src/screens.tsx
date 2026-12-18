@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { api, fmt, type OrderWithDesign } from "./api";
+import { api, fmt, ApiError, type OrderWithDesign } from "./api";
 import { tg, haptic, shareLink } from "./tg";
 import { Icon, Badge, Mockup, bgFor, blankName, placementLabel } from "./ui";
-import { SIZES, STATUS_STEPS, type Design, type Placement, type Product, type Size, type Variant } from "../../shared/types";
+import { SIZES, STATUS_STEPS, type Allowance, type Design, type Placement, type Product, type Size, type Variant } from "../../shared/types";
 import { Sheet, toast } from "./overlay";
 import { t, lang, setLang, LANGS, WHIMSY, productWord, productLabel } from "./i18n";
 
@@ -17,7 +17,8 @@ export type Route =
   | { name: "mine"; tab?: "designs" | "orders" }
   | { name: "detail"; design: Design }
   | { name: "search" }
-  | { name: "view3d"; design: Design; variant: Variant["key"] };
+  | { name: "view3d"; design: Design; variant: Variant["key"] }
+  | { name: "plan" };
 
 export interface Prefs {
   color?: string;
@@ -36,6 +37,12 @@ export interface Nav {
 const pickVariant = (d: Design) => d.variants.find((v) => v.key === d.chosen) ?? d.variants[0];
 
 const cache = new Map<string, unknown>();
+// Screens showing the same data (like the designs left) update together.
+const subs = new Map<string, Set<(d: unknown) => void>>();
+function keep(key: string, d: unknown) {
+  cache.set(key, d);
+  subs.get(key)?.forEach((f) => f(d));
+}
 
 // Loads data once per key and remembers it, so coming back to a page shows it
 // instantly while a fresh copy loads quietly in the background.
@@ -44,13 +51,16 @@ function useLoad<T>(key: string, fn: () => Promise<T>) {
   const [error, setError] = useState<string | null>(null);
   const [n, setN] = useState(0);
   useEffect(() => {
+    const f = (d: unknown) => setData(d as T);
+    if (!subs.has(key)) subs.set(key, new Set());
+    subs.get(key)!.add(f);
+    return () => void subs.get(key)!.delete(f);
+  }, [key]);
+  useEffect(() => {
     let alive = true;
     setError(null);
     fn()
-      .then((d) => {
-        cache.set(key, d);
-        if (alive) setData(d);
-      })
+      .then((d) => keep(key, d))
       .catch((e) => alive && !cache.has(key) && setError(e.message));
     return () => {
       alive = false;
@@ -59,8 +69,7 @@ function useLoad<T>(key: string, fn: () => Promise<T>) {
   }, [key, n]);
   const refresh = async () => {
     const d = await fn();
-    cache.set(key, d);
-    setData(d);
+    keep(key, d);
     setError(null);
   };
   return { data, error, reload: () => setN((x) => x + 1), refresh };
@@ -415,6 +424,7 @@ export function Feed({ nav }: { nav: Nav }) {
 
 function Menu({ nav, onClose, closing }: { nav: Nav; onClose: () => void; closing: boolean }) {
   const name = tg?.initDataUnsafe?.user?.first_name ?? t("Guest");
+  const me = useLoad("me", api.me);
   const go = (r: Route, root = false) => {
     onClose();
     setTimeout(() => (root ? nav.root(r) : r.name === "create" ? nav.present(r) : nav.go(r)), 200);
@@ -429,6 +439,7 @@ function Menu({ nav, onClose, closing }: { nav: Nav; onClose: () => void; closin
         <hr style={{ border: "none", borderTop: "1px solid var(--line)", margin: "8px 0" }} />
         <button className="item" onClick={() => go({ name: "mine", tab: "designs" }, true)}><span style={{ width: 30, display: "flex", justifyContent: "center" }}><Icon name="grid" /></span>{t("My designs")}</button>
         <button className="item" onClick={() => go({ name: "mine", tab: "orders" }, true)}><span style={{ width: 30, display: "flex", justifyContent: "center" }}><Icon name="box" /></span>{t("Orders")}</button>
+        <button className="item" onClick={() => (onClose(), setTimeout(() => nav.present({ name: "plan" }), 200))}><span style={{ width: 30, display: "flex", justifyContent: "center" }}><Icon name="spark" /></span><span className="grow" style={{ whiteSpace: "nowrap" }}>Forma Plus</span>{me.data && <span className="small muted" aria-label={leftLabel(me.data.allowance)} style={{ minWidth: 28, height: 24, padding: "0 8px", borderRadius: 999, background: "var(--soft)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontVariantNumeric: "tabular-nums" }}>{me.data.allowance.left}</span>}</button>
         <div className="row" role="group" aria-label={t("Language")} style={{ gap: 6, marginTop: 14 }}>
           {LANGS.map((l) => (
             <button key={l.key} className={`pill ${lang === l.key ? "on" : ""}`} aria-pressed={lang === l.key} style={{ height: 36, fontSize: 13 }} onClick={() => lang !== l.key && (haptic(), setLang(l.key))}>{l.label}</button>
@@ -545,7 +556,7 @@ const PLACEMENTS: { key: Placement | undefined; label: string; hint: string }[] 
 
 type Msg =
   | { id: number; role: "user"; text: string }
-  | { id: number; role: "ai"; status: "working" | "done" | "error"; step: number; design?: Design; error?: string; request: { prompt: string; product: Product; prefs: Prefs } };
+  | { id: number; role: "ai"; status: "working" | "done" | "error"; step: number; design?: Design; error?: string; code?: string; request: { prompt: string; product: Product; prefs: Prefs } };
 let msgId = 1;
 const CHAT_STEPS = ["Reading your idea", "Writing the brief", "Drawing 3 versions", "Checking print size and colours"];
 
@@ -563,6 +574,8 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
   const busy = msgs.some((m) => m.role === "ai" && m.status === "working");
   const lastDesign = [...msgs].reverse().find((m): m is Extract<Msg, { role: "ai" }> => m.role === "ai" && !!m.design)?.design;
   const chatting = msgs.length > 0;
+  const me = useLoad("me", api.me);
+  const left = me.data?.allowance.left;
 
   useEffect(() => {
     const t = setTimeout(() => ref.current?.focus(), 350);
@@ -582,14 +595,15 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
     const timers = [1500, 6000, 30000].map((t, i) => setTimeout(() => update(aiId, { step: i + 1 }), t));
     api.createDesign(req.prompt, req.product, req.prefs)
       .then((design) => (haptic("success"), update(aiId, { status: "done", design, step: CHAT_STEPS.length })))
-      .catch((e) => (haptic("error"), update(aiId, { status: "error", error: e.message })))
-      .finally(() => timers.forEach(clearTimeout));
+      .catch((e) => (haptic("error"), update(aiId, { status: "error", error: e.message, code: (e as ApiError).code })))
+      .finally(() => (timers.forEach(clearTimeout), me.refresh().catch(() => undefined)));
   };
 
   const send = () => {
     const text = prompt.trim();
     if (text.length < 3) return toast(t("Write your idea first"));
     if (busy) return toast(t("Still drawing the last one"));
+    if (left === 0) return nav.present({ name: "plan" });
     haptic();
     // a follow-up refines the last design; the first message starts a new one
     const req = lastDesign
@@ -644,7 +658,7 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
 
       {chatting && (
         <div className="col" style={{ gap: 18, marginTop: 20 }} role="log" aria-live="polite">
-          {msgs.map((m) => (m.role === "user" ? <p key={m.id} className="bubble msg-in">{m.text}</p> : <AiReply key={m.id} m={m} nav={nav} onRetry={() => retry(m)} />))}
+          {msgs.map((m) => (m.role === "user" ? <p key={m.id} className="bubble msg-in">{m.text}</p> : <AiReply key={m.id} m={m} nav={nav} onRetry={() => (left === 0 ? nav.present({ name: "plan" }) : retry(m))} />))}
           <div ref={end} />
         </div>
       )}
@@ -659,7 +673,7 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
             {colourName || prefs.placement ? [colourName, prefs.placement && ((l) => l && t(l))(PLACEMENTS.find((p) => p.key === prefs.placement)?.label)].filter(Boolean).join(" · ") : t("Options")}
           </button>
-          <span className="small muted grow" style={{ textAlign: "right", paddingRight: 4 }}>{busy ? t("Drawing…") : t("3 designs")}</span>
+          <span className="small muted grow" style={{ textAlign: "right", paddingRight: 4 }}>{busy ? t("Drawing…") : me.data ? leftLabel(me.data.allowance) : ""}</span>
           <button className="circle" style={{ background: "var(--ink)", color: "var(--on-ink)", border: "none", boxShadow: "none", width: 44, height: 44, opacity: busy ? 0.5 : 1 }} aria-label={t("Send")} onClick={send}>
             <Icon name="up" size={20} stroke={2.2} />
           </button>
@@ -744,8 +758,10 @@ function AiReply({ m, nav, onRetry }: { m: Extract<Msg, { role: "ai" }>; nav: Na
     return (
       <div className="col msg-in" style={{ gap: 10 }}>
         {head}
-        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{m.error ?? t("Something went wrong.")}</p>
-        <button className="pill" style={{ alignSelf: "flex-start", height: 40, fontWeight: 600 }} onClick={onRetry}>{t("Try again")}</button>
+        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{m.error ?? t("Something went wrong.")}{m.code === "limit" && ` ${t("Forma Plus gives you 50 more for 30 days.")}`}</p>
+        {m.code === "limit"
+          ? <button className="pill" style={{ alignSelf: "flex-start", height: 40, fontWeight: 600 }} onClick={() => nav.present({ name: "plan" })}><Icon name="spark" size={15} stroke={2} />{t("Get Forma Plus")}</button>
+          : <button className="pill" style={{ alignSelf: "flex-start", height: 40, fontWeight: 600 }} onClick={onRetry}>{t("Try again")}</button>}
       </div>
     );
   }
@@ -783,15 +799,17 @@ const STEPS = ["Read your idea", "Wrote the brief", "Drawing 3 versions", "Check
 export function Generating({ nav, prompt, product, prefs }: { nav: Nav; prompt: string; product: Product; prefs?: Prefs }) {
   const [step, setStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [limit, setLimit] = useState(false);
   const [n, setN] = useState(0);
   useEffect(() => {
     let alive = true;
     setError(null);
+    setLimit(false);
     setStep(0);
     const timers = [1500, 6000, 30000].map((t, i) => setTimeout(() => alive && setStep(i + 1), t));
     api.createDesign(prompt, product, prefs)
       .then((d) => alive && (haptic("success"), nav.replace({ name: "takes", design: d })))
-      .catch((e) => alive && (haptic("error"), setError(e.message)));
+      .catch((e) => alive && (haptic("error"), setError(e.message), setLimit((e as ApiError).code === "limit")));
     return () => {
       alive = false;
       timers.forEach(clearTimeout);
@@ -807,8 +825,10 @@ export function Generating({ nav, prompt, product, prefs }: { nav: Nav; prompt: 
       <p className="bubble">{prompt}</p>
       {error ? (
         <div className="col" style={{ gap: 12 }}>
-          <div className="error">{error}</div>
-          <div className="row"><button className="btn" style={{ height: 48 }} onClick={() => setN(n + 1)}>{t("Try again")}</button><button className="btn light" style={{ height: 48 }} onClick={nav.back}>{t("Edit idea")}</button></div>
+          <div className="error">{error}{limit && ` ${t("Forma Plus gives you 50 more for 30 days.")}`}</div>
+          <div className="row">{limit
+            ? <button className="btn" style={{ height: 48 }} onClick={() => nav.present({ name: "plan" })}>{t("Get Forma Plus")}</button>
+            : <button className="btn" style={{ height: 48 }} onClick={() => setN(n + 1)}>{t("Try again")}</button>}<button className="btn light" style={{ height: 48 }} onClick={nav.back}>{t("Edit idea")}</button></div>
         </div>
       ) : (
         <>
@@ -1032,6 +1052,139 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
         <PaySheet label={t("Order {id} · test", { id: demoOrder.id })} title={t("Test payment")} amount={demoOrder.amount} text={t("Card payments aren't switched on yet. This marks the order as paid without charging anything, and it still goes to the print shop.")} onClose={() => setDemoOrder(null)}>
           <button className="btn" disabled={busy} onClick={demoPay}>{t("Confirm test payment")}</button>
           <button className="linkbtn" onClick={() => setDemoOrder(null)}>{t("Cancel")}</button>
+        </PaySheet>
+      )}
+    </div>
+  );
+}
+
+// "2 free designs left", "38 left on Plus", "No designs left".
+function leftLabel(a: Allowance) {
+  if (a.left <= 0) return t("No designs left");
+  if (a.plan) return t("{n} left on Plus", { n: a.left });
+  return a.left === 1 ? t("1 free design left") : t("{n} free designs left", { n: a.left });
+}
+
+const dateLabel = (ms: number) =>
+  new Date(ms).toLocaleDateString(lang === "en" ? "en-GB" : lang === "ru" ? "ru-RU" : "uz-Latn-UZ", { day: "numeric", month: "long" });
+
+/* ---------- Forma Plus ---------- */
+export function Plan({ nav }: { nav: Nav }) {
+  const me = useLoad("me", api.me);
+  const plan = me.data?.plan;
+  const a = me.data?.allowance;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [demo, setDemo] = useState<{ id: string; amount: number } | null>(null);
+  const [waiting, setWaiting] = useState<{ id: string; link: string; amount: number } | null>(null);
+
+  const done = async () => {
+    await me.refresh().catch(() => undefined);
+    toast(t("Forma Plus is on"), "ok");
+    nav.back();
+  };
+
+  // While Telegram reports the payment as pending, check until it lands.
+  useEffect(() => {
+    if (!waiting) return;
+    const tm = setInterval(async () => {
+      const r = await api.planPurchase(waiting.id).catch(() => null);
+      if (r?.purchase.status === "paid") (clearInterval(tm), void done());
+    }, 3000);
+    return () => clearInterval(tm);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting]);
+
+  function openInvoice(link: string, id: string, amount: number) {
+    tg?.openInvoice?.(link, (status) => {
+      setBusy(false);
+      if (status === "paid") setWaiting({ id, link, amount }); // the bot switches it on a moment later
+      else if (status === "pending") setWaiting({ id, link, amount });
+      else if (status === "failed") setError(t("The payment didn't go through. Please try again."));
+    });
+  }
+  async function buy() {
+    setError(null);
+    setBusy(true);
+    try {
+      const { purchase, invoiceLink } = await api.buyPlan();
+      if (invoiceLink && tg?.openInvoice) openInvoice(invoiceLink, purchase.id, purchase.amount);
+      else (setBusy(false), setDemo({ id: purchase.id, amount: purchase.amount }));
+    } catch (e) {
+      setBusy(false);
+      setError((e as Error).message);
+    }
+  }
+  async function demoPay() {
+    if (!demo) return;
+    setBusy(true);
+    await api.demoPayPlan(demo.id).catch(() => null);
+    setDemo(null);
+    setBusy(false);
+    await done();
+  }
+
+  const perks = plan
+    ? [
+        t("{n} designs, three versions each", { n: plan.designs }),
+        t("Change any design by chatting with Forma"),
+        t("Paid once with Click or Payme. It doesn't renew by itself."),
+        t("Every order adds {n} free designs", { n: plan.orderBonus }),
+      ]
+    : [];
+  return (
+    <div className="screen" style={{ paddingBottom: 200 }}>
+      <div className="row between">
+        <span style={{ width: 44 }} />
+        <span className="title">Forma Plus</span>
+        <button className="circle" aria-label={t("Close")} onClick={nav.back}><Icon name="close" size={20} /></button>
+      </div>
+      {!plan || !a ? (
+        <div className="col" style={{ gap: 12, marginTop: 20 }}><div className="shimmer" style={{ height: 220, borderRadius: 28 }} /><div className="shimmer" style={{ height: 160, borderRadius: 22 }} /></div>
+      ) : (
+        <div className="col stagger" style={{ gap: 14, marginTop: 16 }}>
+          <div className="col" style={{ borderRadius: 28, padding: "26px 24px", background: "var(--ink)", color: "var(--on-ink)", gap: 4 }}>
+            <span className="small" style={{ opacity: 0.7 }}>{t("{n} days", { n: plan.days })}</span>
+            <span style={{ fontSize: 56, fontWeight: 700, letterSpacing: -2, lineHeight: 1 }}>{plan.designs}</span>
+            <span style={{ fontSize: 17, fontWeight: 600 }}>{t("designs")}</span>
+            <span style={{ marginTop: 18, fontSize: 22, fontWeight: 700, letterSpacing: -0.5 }}>{fmt(plan.price)} <span style={{ fontSize: 14, fontWeight: 600, opacity: 0.7 }}>{t("so'm")}</span></span>
+          </div>
+          <div className="card row" style={{ gap: 12 }}>
+            <span style={{ width: 40, height: 40, flex: "none", borderRadius: 999, background: "var(--soft)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700 }}>{a.left}</span>
+            <div className="col grow">
+              <span style={{ fontWeight: 600, fontSize: 15 }}>{leftLabel(a)}</span>
+              <span className="small muted">{a.plan ? t("Plus is on until {date}", { date: dateLabel(a.plan.until) }) : a.left > 0 ? t("Free to start. Every order adds {n} more.", { n: plan.orderBonus }) : t("Order something to get {n} more for free", { n: plan.orderBonus })}</span>
+            </div>
+          </div>
+          <ul className="card col" style={{ listStyle: "none", margin: 0, gap: 14 }}>
+            {perks.map((p) => (
+              <li key={p} className="row" style={{ gap: 12, alignItems: "flex-start", fontSize: 15, lineHeight: 1.4 }}>
+                <span style={{ width: 22, height: 22, flex: "none", borderRadius: 999, background: "var(--ink)", color: "var(--on-ink)", display: "flex", alignItems: "center", justifyContent: "center", marginTop: 1 }}><Icon name="check" size={12} stroke={2.8} /></span>
+                {p}
+              </li>
+            ))}
+          </ul>
+          {error && <div className="error" role="alert">{error}</div>}
+        </div>
+      )}
+      <div className="bottom">
+        <div className="col" style={{ gap: 8 }}>
+          <div className="row between small muted"><span>{t("Click or Payme in Telegram")}</span><span>{plan ? t("{n} days", { n: plan.days }) : ""}</span></div>
+          <button className="btn" style={{ width: "100%" }} disabled={busy || !plan} onClick={buy}>
+            {busy ? t("Opening payment…") : a?.plan ? t("Add {n} designs · {amount} so'm", { n: plan!.designs, amount: fmt(plan!.price) }) : t("Pay {amount} so'm", { amount: plan ? fmt(plan.price) : "" })}
+          </button>
+        </div>
+      </div>
+      {waiting && (
+        <PaySheet waiting label="Forma Plus · Click / Payme" title={t("Waiting for your payment")} amount={waiting.amount} text={t("Confirm it in the payment app. This page moves on by itself once the payment arrives.")} onClose={() => setWaiting(null)}>
+          <button className="btn" onClick={() => openInvoice(waiting.link, waiting.id, waiting.amount)}>{t("Open payment again")}</button>
+          <button className="linkbtn" onClick={() => setWaiting(null)}>{t("Cancel")}</button>
+        </PaySheet>
+      )}
+      {demo && (
+        <PaySheet label={t("Forma Plus · test")} title={t("Test payment")} amount={demo.amount} text={t("Card payments aren't switched on yet. This switches Forma Plus on without charging anything.")} onClose={() => setDemo(null)}>
+          <button className="btn" disabled={busy} onClick={demoPay}>{t("Confirm test payment")}</button>
+          <button className="linkbtn" onClick={() => setDemo(null)}>{t("Cancel")}</button>
         </PaySheet>
       )}
     </div>

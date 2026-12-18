@@ -376,6 +376,27 @@ const D: Record<string, Entry> = {
   "Toshkent in script on a black hoodie": ["«Toshkent» прописью на чёрном худи", "Qora xudida yozma «Toshkent»"],
   "Chimgan mountains on a sage tee": ["Чимганские горы на футболке цвета шалфея", "Shalfey rang futbolkada Chimyon tog'lari"],
   "Three calm waves on a sky hoodie": ["Три спокойные волны на голубом худи", "Havorang xudida uchta sokin to'lqin"],
+  // Forma Plus
+  "You've used your free designs.": ["Бесплатные дизайны закончились.", "Bepul dizaynlar tugadi."],
+  "Forma Plus gives you 50 more for 30 days.": ["Forma Plus даёт ещё 50 на 30 дней.", "Forma Plus 30 kunga yana 50 ta beradi."],
+  "Get Forma Plus": ["Подключить Forma Plus", "Forma Plusni ulash"],
+  "No designs left": ["Дизайны закончились", "Dizaynlar qolmadi"],
+  "{n} left on Plus": ["Осталось {n} в Plus", "Plusda {n} ta qoldi"],
+  "1 free design left": ["Остался 1 бесплатный дизайн", "1 ta bepul dizayn qoldi"],
+  "{n} free designs left": ["Бесплатных дизайнов: {n}", "{n} ta bepul dizayn qoldi"],
+  "Forma Plus is on": ["Forma Plus подключён", "Forma Plus yoqildi"],
+  "{n} designs, three versions each": ["{n} дизайнов, по три варианта", "{n} ta dizayn, har biri uch variantda"],
+  "Change any design by chatting with Forma": ["Меняйте любой дизайн в чате с Forma", "Istalgan dizaynni Forma bilan chatda o'zgartiring"],
+  "Paid once with Click or Payme. It doesn't renew by itself.": ["Оплата один раз через Click или Payme. Сам не продлевается.", "Click yoki Payme orqali bir marta to'lanadi. O'zi uzaytirilmaydi."],
+  "Every order adds {n} free designs": ["Каждый заказ добавляет {n} бесплатных дизайнов", "Har bir buyurtma {n} ta bepul dizayn qo'shadi"],
+  "{n} days": ["{n} дней", "{n} kun"],
+  "designs": ["дизайнов", "ta dizayn"],
+  "Plus is on until {date}": ["Plus действует до {date}", "Plus {date} gacha amal qiladi"],
+  "Free to start. Every order adds {n} more.": ["Бесплатно для начала. Каждый заказ добавляет ещё {n}.", "Boshlash uchun bepul. Har bir buyurtma yana {n} ta qo'shadi."],
+  "Order something to get {n} more for free": ["Сделайте заказ и получите ещё {n} бесплатно", "Buyurtma bering va yana {n} tasini bepul oling"],
+  "Add {n} designs · {amount} so'm": ["Добавить {n} дизайнов · {amount} сум", "{n} ta dizayn qo'shish · {amount} so'm"],
+  "Forma Plus · test": ["Forma Plus · тест", "Forma Plus · sinov"],
+  "Card payments aren't switched on yet. This switches Forma Plus on without charging anything.": ["Оплата картой пока не включена. Forma Plus подключится без списания денег.", "Karta orqali to'lov hali yoqilmagan. Forma Plus pul yechilmasdan yoqiladi."],
 };
 
 export function t(s: string, vars?: Record<string, string | number>): string {

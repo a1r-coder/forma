@@ -3,7 +3,7 @@ import { tg, haptic } from "./tg";
 import { Toaster } from "./overlay";
 import { t } from "./i18n";
 import { api } from "./api";
-import { Feed, Create, Generating, Takes, Make, OrderView, Mine, Detail, Search, View3D, type Route, type Nav } from "./screens";
+import { Feed, Create, Generating, Takes, Make, OrderView, Mine, Detail, Search, View3D, Plan, type Route, type Nav } from "./screens";
 
 function initialRoute(): Route {
   const q = new URLSearchParams(location.search);
@@ -289,6 +289,7 @@ function screen(route: Route, nav: Nav) {
     case "mine": return <Mine nav={nav} tab={route.tab} />;
     case "detail": return <Detail nav={nav} design={route.design} />;
     case "search": return <Search nav={nav} />;
+    case "plan": return <Plan nav={nav} />;
     case "view3d": return <View3D nav={nav} design={route.design} variant={route.variant} />;
   }
 }

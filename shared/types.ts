@@ -50,3 +50,25 @@ export interface Order {
   history: { status: OrderStatus; at: number }[];
   createdAt: number;
 }
+
+// How many more times someone can design. "plan" is Forma Plus, when it is on.
+export interface Allowance {
+  left: number; // everything they can still use
+  free: number; // free tries plus order bonuses left
+  plan: { until: number; left: number } | null;
+}
+export interface PlanInfo {
+  price: number;
+  designs: number;
+  days: number;
+  free: number;
+  orderBonus: number;
+}
+export interface PlanPurchase {
+  id: string; // P-xxxxxx
+  userId: number;
+  amount: number; // so'm
+  status: "awaiting_payment" | "paid";
+  createdAt: number;
+  paidAt?: number;
+}
