@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api, fmt, type OrderWithDesign } from "./api";
 import { tg, haptic, shareLink } from "./tg";
-import { Icon, Badge, Mockup, bgFor } from "./ui";
+import { Icon, Badge, Mockup, bgFor, blankName } from "./ui";
 import { SIZES, STATUS_STEPS, type Design, type Product, type Size, type Variant } from "../../shared/types";
 
 export type Route =
@@ -77,7 +77,7 @@ function Tile({ d, onOpen, i }: { d: Design; onOpen: () => void; i: number }) {
   const heights = [236, 200, 250, 210, 262, 216];
   return (
     <button className="tile rise" onClick={onOpen} style={{ height: heights[i % heights.length], background: bgFor(v.garmentColor), animationDelay: `${i * 60}ms` }} aria-label={`${v.name} ${productLabel(d.product)}`}>
-      <div style={{ width: "74%" }}><Mockup product={d.product} variant={v} /></div>
+      <div style={{ width: "74%", marginBottom: 30 }}><Mockup product={d.product} variant={v} /></div>
       <span className="name glasschip">{v.name}</span>
     </button>
   );
@@ -532,7 +532,7 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
           <span style={{ fontSize: 15, fontWeight: 600 }}>Tech pack</span>
           <span className="small muted">Sent to the print shop the moment you pay</span>
           <dl style={{ margin: "6px 0 0", display: "grid", gridTemplateColumns: "auto 1fr", gap: "6px 12px", fontSize: 13 }}>
-            <dt className="muted">Blank</dt><dd style={{ margin: 0 }}>{productLabel(design.product)}, <span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 999, background: v.garmentColor, border: "1px solid rgba(0,0,0,.15)" }} /> {v.garmentColor}</dd>
+            <dt className="muted">Blank</dt><dd style={{ margin: 0 }}>{productLabel(design.product)}, <span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 999, background: v.garmentColor, border: "1px solid rgba(0,0,0,.15)" }} /> {blankName(v.garmentColor)}</dd>
             <dt className="muted">Print</dt><dd style={{ margin: 0 }}>{plain ? "None" : `${design.brief.print}, chest`}</dd>
             {!plain && <><dt className="muted">File</dt><dd style={{ margin: 0 }}>Vector SVG</dd></>}
           </dl>

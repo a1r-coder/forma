@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import type { Product, Variant } from "../../shared/types";
 
 const P: Record<string, ReactNode> = {
@@ -86,32 +86,59 @@ export function Badge({ kind }: { kind: Product }) {
   );
 }
 
-const HOOD = "M95 40 Q150 12 205 40 L250 70 L290 190 L262 202 L230 130 L232 292 L68 292 L70 130 L38 202 L10 190 L50 70 Z";
-const TEE = "M90 40 L128 30 Q150 52 172 30 L210 40 L280 88 L252 132 L220 112 L222 290 L78 290 L80 112 L48 132 L20 88 Z";
+// Garment silhouettes on a 300 x 300 board.
+export const GARMENT = {
+  hoodie: {
+    body: "M100 52 C120 44 180 44 200 52 L246 72 C260 78 268 90 272 106 L291 194 C293 204 287 211 277 213 L261 216 C252 217 246 212 244 204 L232 146 L234 282 C234 290 228 296 220 296 L80 296 C72 296 66 290 66 282 L68 146 L56 204 C54 212 48 217 39 216 L23 213 C13 211 7 204 9 194 L28 106 C32 90 40 78 54 72 Z",
+    hood: "M104 58 C104 22 196 22 196 58 C186 80 114 80 104 58 Z",
+    opening: "M118 56 C124 84 176 84 182 56",
+    details: "M141 74 L140 90 M159 74 L160 90 M104 226 L196 226 L206 272 L94 272 Z M70 284 L230 284 M243 204 L262 200 M57 204 L38 200",
+    print: { x: 98, y: 92, w: 104, h: 104 },
+  },
+  tee: {
+    body: "M96 40 C110 36 122 32 129 30 C136 46 164 46 171 30 C178 32 190 36 204 40 L262 64 C270 68 275 75 277 83 L291 124 L249 144 L232 112 L234 282 C234 290 228 296 220 296 L80 296 C72 296 66 290 66 282 L68 112 L51 144 L9 124 L23 83 C25 75 30 68 38 64 Z",
+    hood: "",
+    opening: "M129 30 C136 50 164 50 171 30",
+    details: "M51 144 L60 140 M249 144 L240 140",
+    print: { x: 92, y: 64, w: 116, h: 116 },
+  },
+};
 
-function shade(hex: string) {
+function luminance(hex: string) {
   const n = parseInt(hex.slice(1), 16);
-  const lum = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
-  return lum > 140 ? "rgba(0,0,0,0.16)" : "rgba(255,255,255,0.16)";
+  return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
 }
+
+const BLANK_NAMES: Record<string, string> = {
+  "#F5F5F2": "White", "#1C1D1F": "Black", "#2F4A6B": "Navy", "#7E9A84": "Sage",
+  "#EFE8D6": "Cream", "#9A9C9E": "Heather grey", "#5B4466": "Plum", "#D9C6A5": "Sand",
+};
+export const blankName = (hex: string) => BLANK_NAMES[hex.toUpperCase()] ?? hex;
 
 export const svgUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
 // The garment with the artwork placed in the chest print area.
 export function Mockup({ product, variant, label }: { product: Product; variant: Variant; label?: string }) {
-  const line = shade(variant.garmentColor);
+  const g = GARMENT[product];
+  const id = useId().replace(/:/g, "");
+  const light = luminance(variant.garmentColor) > 140;
+  const line = light ? "rgba(0,0,0,0.14)" : "rgba(255,255,255,0.14)";
   return (
-    <svg role="img" aria-label={label ?? `${product === "hoodie" ? "Hoodie" : "T-shirt"}: ${variant.name}`} viewBox="0 0 300 300" style={{ width: "100%", height: "auto", display: "block" }}>
-      <path d={product === "hoodie" ? HOOD : TEE} fill={variant.garmentColor} stroke="rgba(0,0,0,0.08)" strokeWidth="1.5" />
-      <image href={svgUrl(variant.svg)} x={product === "hoodie" ? 106 : 104} y={product === "hoodie" ? 92 : 78} width={product === "hoodie" ? 88 : 92} height={product === "hoodie" ? 88 : 92} preserveAspectRatio="xMidYMid meet" />
-      {product === "hoodie" ? (
-        <>
-          <path d="M110 40 Q150 92 190 40" fill="none" stroke={line} strokeWidth="5" />
-          <path d="M108 228 L192 228 L200 272 L100 272 Z" fill="none" stroke={line} strokeWidth="3" />
-        </>
-      ) : (
-        <path d="M128 30 Q150 52 172 30" fill="none" stroke={line} strokeWidth="4" />
-      )}
+    <svg role="img" aria-label={label ?? `${product === "hoodie" ? "Hoodie" : "T-shirt"}: ${variant.name}`} viewBox="0 0 300 300" style={{ width: "100%", height: "auto", display: "block", overflow: "visible" }}>
+      <defs>
+        <linearGradient id={`s${id}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity={light ? 0.0 : 0.08} />
+          <stop offset="0.55" stopColor="#000" stopOpacity="0" />
+          <stop offset="1" stopColor="#000" stopOpacity={light ? 0.1 : 0.22} />
+        </linearGradient>
+      </defs>
+      {g.hood && <path d={g.hood} fill={variant.garmentColor} stroke="rgba(0,0,0,0.08)" strokeWidth="1.5" />}
+      <path d={g.body} fill={variant.garmentColor} stroke="rgba(0,0,0,0.08)" strokeWidth="1.5" />
+      <path d={g.body} fill={`url(#s${id})`} />
+      {g.hood && <path d={g.opening} fill="none" stroke={line} strokeWidth="5" strokeLinecap="round" />}
+      {!g.hood && <path d={g.opening} fill="none" stroke={line} strokeWidth="5" strokeLinecap="round" />}
+      <path d={g.details} fill="none" stroke={line} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+      <image href={svgUrl(variant.svg)} x={g.print.x} y={g.print.y} width={g.print.w} height={g.print.h} preserveAspectRatio="xMidYMid meet" />
     </svg>
   );
 }
