@@ -14,6 +14,7 @@ interface WebApp {
   safeAreaInset?: Inset;
   contentSafeAreaInset?: Inset;
   onEvent(e: string, cb: () => void): void;
+  colorScheme?: "light" | "dark";
   openInvoice?(url: string, cb: (status: "paid" | "cancelled" | "failed" | "pending") => void): void;
   openTelegramLink?(url: string): void;
   BackButton?: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
@@ -28,7 +29,20 @@ declare global {
 
 export const tg: WebApp | undefined = window.Telegram?.WebApp?.initData ? window.Telegram.WebApp : undefined;
 
+function applyTheme() {
+  const dark = tg ? tg.colorScheme === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  if (tg?.isVersionAtLeast("6.1")) {
+    const bg = dark ? "#0B0B0C" : "#FAFAF8";
+    tg.setHeaderColor?.(bg);
+    tg.setBackgroundColor?.(bg);
+  }
+}
+
 export function initTelegram() {
+  applyTheme();
+  tg?.onEvent("themeChanged", applyTheme);
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
   const setInsets = () => {
     const a = tg?.safeAreaInset?.top ?? 0;
     const b = tg?.contentSafeAreaInset?.top ?? 0;
@@ -41,10 +55,6 @@ export function initTelegram() {
     tg.expand();
     if (tg.isVersionAtLeast("8.0")) tg.requestFullscreen?.();
     if (tg.isVersionAtLeast("7.7")) tg.disableVerticalSwipes?.();
-    if (tg.isVersionAtLeast("6.1")) {
-      tg.setHeaderColor?.("#FAFAF8");
-      tg.setBackgroundColor?.("#FAFAF8");
-    }
     tg.onEvent("safeAreaChanged", setInsets);
     tg.onEvent("contentSafeAreaChanged", setInsets);
     tg.onEvent("fullscreenChanged", setInsets);

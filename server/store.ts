@@ -50,8 +50,12 @@ export const store = {
     if (d) Object.assign(d, patch), save();
     return d;
   },
+  // Only designs someone has actually paid for show up in the community feed.
   feed(limit = 40) {
-    return data.designs.slice(0, limit);
+    const ordered = new Set(
+      data.orders.filter((o) => o.status !== "awaiting_payment" && o.status !== "cancelled").map((o) => o.designId),
+    );
+    return data.designs.filter((d) => ordered.has(d.id)).slice(0, limit);
   },
   designsBy(userId: number) {
     return data.designs.filter((d) => d.userId === userId);

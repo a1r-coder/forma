@@ -25,6 +25,18 @@ api.get("/feed", (_req, res) => {
   res.json({ basics: BASICS, designs: [...store.feed().map(publicDesign), ...READY] });
 });
 
+api.get("/search", (req, res) => {
+  const q = String(req.query.q ?? "").trim().toLowerCase().slice(0, 80);
+  if (!q) return res.json([]);
+  const words = q.split(/\s+/).filter(Boolean);
+  const pool = [...BASICS, ...READY, ...store.feed(200).map(publicDesign)];
+  const hay = (d: (typeof pool)[number]) =>
+    [d.prompt, d.product === "hoodie" ? "hoodie hoodies" : "tee tees t-shirt shirt", d.brief.motif, d.brief.palette, ...d.variants.map((v) => `${v.name} ${v.description}`)]
+      .join(" ")
+      .toLowerCase();
+  res.json(pool.filter((d) => words.every((w) => hay(d).includes(w))).slice(0, 40));
+});
+
 // simple per-user limit so one person can't burn the AI budget
 const recent = new Map<number, number[]>();
 function allowGenerate(userId: number) {

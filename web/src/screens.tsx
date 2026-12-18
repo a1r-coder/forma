@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api, fmt, type OrderWithDesign } from "./api";
 import { tg, haptic, shareLink } from "./tg";
-import { Icon, Badge, Mockup, bgFor, blankName } from "./ui";
+import { Icon, Badge, Mockup, bgFor, blankName, placementLabel } from "./ui";
 import { SIZES, STATUS_STEPS, type Design, type Product, type Size, type Variant } from "../../shared/types";
 
 export type Route =
@@ -12,7 +12,9 @@ export type Route =
   | { name: "make"; design: Design; variant: Variant["key"] }
   | { name: "order"; id: string }
   | { name: "mine"; tab?: "designs" | "orders" }
-  | { name: "detail"; design: Design };
+  | { name: "detail"; design: Design }
+  | { name: "search" }
+  | { name: "view3d"; design: Design; variant: Variant["key"] };
 
 export interface Nav {
   go(r: Route): void;
@@ -25,19 +27,28 @@ const pickVariant = (d: Design) => d.variants.find((v) => v.key === d.chosen) ??
 const productLabel = (p: Product) => (p === "hoodie" ? "Hoodie" : "T-shirt");
 const productWord = (p: Product) => (p === "hoodie" ? "hoodie" : "T-shirt");
 
-function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
-  const [data, setData] = useState<T | null>(null);
+const cache = new Map<string, unknown>();
+
+// Loads data once per key and remembers it, so coming back to a page shows it
+// instantly while a fresh copy loads quietly in the background.
+function useLoad<T>(key: string, fn: () => Promise<T>) {
+  const [data, setData] = useState<T | null>(() => (cache.get(key) as T) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [n, setN] = useState(0);
   useEffect(() => {
     let alive = true;
     setError(null);
-    fn().then((d) => alive && setData(d)).catch((e) => alive && setError(e.message));
+    fn()
+      .then((d) => {
+        cache.set(key, d);
+        if (alive) setData(d);
+      })
+      .catch((e) => alive && !cache.has(key) && setError(e.message));
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, n]);
+  }, [key, n]);
   return { data, error, reload: () => setN((x) => x + 1) };
 }
 
@@ -103,14 +114,14 @@ function Basics({ items, onOpen }: { items: Design[]; onOpen: (d: Design) => voi
       <h2 className="label" style={{ margin: "4px 4px 0" }}>Basics · plain, no print</h2>
       <div className="row stagger" style={{ gap: 8 }}>
         {items.map((d) => (
-          <button key={d.id} className="tile grow" onClick={() => onOpen(d)} style={{ height: 168, background: "#efefec", flexDirection: "column", gap: 6 }} aria-label={`Classic ${productWord(d.product)}, plain`}>
+          <button key={d.id} className="tile grow" onClick={() => onOpen(d)} style={{ height: 168, background: "var(--soft)", flexDirection: "column", gap: 6 }} aria-label={`Classic ${productWord(d.product)}, plain`}>
             <div className="row" style={{ gap: 0, width: "88%", justifyContent: "center" }}>
               {d.variants.map((v, i) => (
                 <div key={v.key} style={{ width: "40%", marginLeft: i ? "-14%" : 0, position: "relative", zIndex: 3 - i }}><Mockup product={d.product} variant={v} /></div>
               ))}
             </div>
             <span style={{ fontSize: 13, fontWeight: 600 }}>Classic {productWord(d.product)}</span>
-            <span className="row" style={{ gap: 4 }}>{d.variants.map((v) => <span key={v.key} style={{ width: 10, height: 10, borderRadius: 999, background: v.garmentColor, border: "1px solid rgba(0,0,0,.15)" }} />)}</span>
+            <span className="row" style={{ gap: 4 }}>{d.variants.map((v) => <span key={v.key} style={{ width: 10, height: 10, borderRadius: 999, background: v.garmentColor, border: "1px solid rgba(128,128,128,.45)" }} />)}</span>
           </button>
         ))}
       </div>
@@ -192,7 +203,7 @@ function HowOrdersMove() {
 
 /* ---------- 1. Feed ---------- */
 export function Feed({ nav }: { nav: Nav }) {
-  const { data, error, reload } = useLoad(api.feed);
+  const { data, error, reload } = useLoad("feed", api.feed);
   const [chip, setChip] = useState<"all" | Product>("all");
   const [menu, setMenu] = useState(false);
   const items = useMemo(() => (data?.designs ?? []).filter((d) => chip === "all" || d.product === chip), [data, chip]);
@@ -201,9 +212,9 @@ export function Feed({ nav }: { nav: Nav }) {
     <div className="screen">
       <div className="row">
         <button className="circle" aria-label="Open menu" onClick={() => setMenu(true)}><Icon name="menu" /></button>
-        <button className="search" onClick={() => nav.go({ name: "create" })}>
+        <button className="search" onClick={() => nav.go({ name: "search" })}>
           <span className="logo" style={{ fontSize: 24 }}>f</span>
-          <span className="muted" style={{ fontSize: 15 }}>Describe a design</span>
+          <span className="muted" style={{ fontSize: 15 }}>Search designs</span>
         </button>
         <button className="circle" aria-label="My designs" onClick={() => nav.root({ name: "mine" })}><Icon name="bookmark" size={20} /></button>
       </div>
@@ -245,7 +256,7 @@ function Menu({ nav, onClose }: { nav: Nav; onClose: () => void }) {
         <button className="item" onClick={() => go({ name: "mine", tab: "designs" }, true)}><span style={{ width: 30, display: "flex", justifyContent: "center" }}><Icon name="grid" /></span>My designs</button>
         <button className="item" onClick={() => go({ name: "mine", tab: "orders" }, true)}><span style={{ width: 30, display: "flex", justifyContent: "center" }}><Icon name="box" /></span>Orders</button>
         <div style={{ marginTop: "auto", borderTop: "1px solid var(--line)", paddingTop: 16 }} className="row">
-          <span style={{ width: 40, height: 40, borderRadius: 999, background: "var(--ink)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 600 }}>{name[0]}</span>
+          <span style={{ width: 40, height: 40, borderRadius: 999, background: "var(--ink)", color: "var(--on-ink)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 600 }}>{name[0]}</span>
           <div className="col grow">
             <span style={{ fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{name}</span>
             <span className="small muted">via Telegram</span>
@@ -253,6 +264,62 @@ function Menu({ nav, onClose }: { nav: Nav; onClose: () => void }) {
         </div>
       </aside>
     </>
+  );
+}
+
+/* ---------- Search ---------- */
+export function Search({ nav }: { nav: Nav }) {
+  const [q, setQ] = useState("");
+  const [results, setResults] = useState<Design[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const term = q.trim();
+    if (!term) return setResults(null);
+    setBusy(true);
+    const t = setTimeout(() => {
+      api.search(term).then(setResults).catch(() => setResults([])).finally(() => setBusy(false));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [q]);
+  const term = q.trim();
+  return (
+    <div className="screen">
+      <div className="row">
+        <div className="search" style={{ border: "1.5px solid var(--ink)", cursor: "text" }}>
+          <span className="logo" style={{ fontSize: 24 }} aria-hidden="true">f</span>
+          <label htmlFor="q" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Search designs</label>
+          <input id="q" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ikat, hoodie, mountains…" style={{ flex: 1, minWidth: 0, border: "none", background: "transparent", outline: "none", fontSize: 15 }} />
+        </div>
+        <button className="circle" aria-label="Close search" onClick={nav.back}><Icon name="close" size={20} /></button>
+      </div>
+      {!term && (
+        <div className="col" style={{ gap: 10, marginTop: 28 }}>
+          <span className="label" style={{ paddingLeft: 4 }}>Try</span>
+          <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
+            {["Hoodie", "Ikat", "Mountains", "Team", "Black", "Minimal"].map((x) => <button key={x} className="pill" style={{ height: 40, fontSize: 14 }} onClick={() => setQ(x)}>{x}</button>)}
+          </div>
+        </div>
+      )}
+      {term && results && results.length > 0 && (
+        <>
+          <p className="label" style={{ margin: "18px 4px 10px" }}>{results.length} {results.length === 1 ? "design" : "designs"}{busy ? " · updating…" : ""}</p>
+          <Masonry items={results} onOpen={(d) => nav.go({ name: "detail", design: d })} />
+        </>
+      )}
+      {term && results && results.length === 0 && !busy && (
+        <div className="col rise" style={{ padding: "32px 0 0" }}>
+          <div className="col" style={{ gap: 8, padding: "0 6px" }}>
+            <h1 className="h1" style={{ fontSize: 26, letterSpacing: -1 }}>No one has made a "{term}" yet.</h1>
+            <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>Forma can draw it for you: three versions, ready to print.</p>
+          </div>
+          <button className="btn" style={{ marginTop: 20, marginLeft: 6, height: 52, alignSelf: "flex-start", fontSize: 15 }} onClick={() => nav.go({ name: "create", prompt: term })}>Design it</button>
+          <span className="label" style={{ margin: "36px 6px 10px" }}>Or browse</span>
+          <div className="row" style={{ flexWrap: "wrap", gap: 6, padding: "0 6px" }}>
+            {["Hoodie", "Tee", "Ikat", "Minimal"].map((x) => <button key={x} className="pill" style={{ height: 40, fontSize: 14 }} onClick={() => setQ(x)}>{x}</button>)}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -284,8 +351,8 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
         )}
       </div>
       <div className="col" style={{ alignItems: "center", textAlign: "center", gap: 10, marginTop: 72 }}>
-        <span aria-hidden="true" className="logo" style={{ width: 120, height: 120, borderRadius: 34, background: "#efefec", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 96, color: "#cfcfca" }}>f</span>
-        <h1 style={{ margin: "12px 0 0", fontSize: 24, fontWeight: 600, letterSpacing: -0.4, color: "#3c4043" }}>Turn your ideas into clothes</h1>
+        <span aria-hidden="true" className="logo" style={{ width: 120, height: 120, borderRadius: 34, background: "var(--soft)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 96, color: "#cfcfca" }}>f</span>
+        <h1 style={{ margin: "12px 0 0", fontSize: 24, fontWeight: 600, letterSpacing: -0.4, color: "var(--text2)" }}>Turn your ideas into clothes</h1>
         <p className="muted" style={{ margin: 0, fontSize: 15 }}>Printed in Tashkent, at your door tomorrow</p>
       </div>
       <div className="col" style={{ gap: 8, alignItems: "flex-start", marginTop: "auto", paddingTop: 24 }}>
@@ -299,7 +366,7 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
         <textarea id="prompt" ref={ref} rows={2} value={prompt} maxLength={400} onChange={(e) => setPrompt(e.target.value)} placeholder="Describe your design" style={{ width: "100%", border: "none", resize: "none", fontSize: 17, lineHeight: 1.35, background: "transparent", padding: 0, outline: "none" }} />
         <div className="row" style={{ marginTop: 10 }}>
           <span className="small muted grow">3 designs</span>
-          <button className="circle" style={{ background: "var(--ink)", color: "#fff", border: "none", boxShadow: "none", width: 44, height: 44, opacity: ok ? 1 : 0.35 }} aria-label="Generate designs" disabled={!ok} onClick={submit}>
+          <button className="circle" style={{ background: "var(--ink)", color: "var(--on-ink)", border: "none", boxShadow: "none", width: 44, height: 44, opacity: ok ? 1 : 0.35 }} aria-label="Generate designs" disabled={!ok} onClick={submit}>
             <Icon name="up" size={20} stroke={2.2} />
           </button>
         </div>
@@ -345,7 +412,7 @@ export function Generating({ nav, prompt, product }: { nav: Nav; prompt: string;
           <ol className="card col stagger" style={{ listStyle: "none", margin: 0, gap: 12 }}>
             {STEPS.map((s, i) => (
               <li key={s} className="row" style={{ gap: 12, fontSize: 14, fontWeight: i === step ? 600 : 500, color: i > step ? "var(--muted)" : "var(--ink)" }}>
-                {i < step ? <span style={{ width: 22, height: 22, borderRadius: 999, background: "var(--ink)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center" }}><Icon name="check" size={12} stroke={2.8} /></span>
+                {i < step ? <span style={{ width: 22, height: 22, borderRadius: 999, background: "var(--ink)", color: "var(--on-ink)", display: "flex", alignItems: "center", justifyContent: "center" }}><Icon name="check" size={12} stroke={2.8} /></span>
                   : i === step ? <span className="pulse" style={{ width: 22, height: 22, borderRadius: 999, background: "var(--blue)" }} />
                   : <span style={{ width: 22, height: 22, borderRadius: 999, border: "2px solid #d5d5d0" }} />}
                 {s}
@@ -385,7 +452,7 @@ export function Takes({ nav, design }: { nav: Nav; design: Design }) {
         <span className="glasschip" style={{ position: "absolute", left: 14, bottom: 14 }}>{v.key} · {v.name}</span>
         <span className="glasschip row" style={{ position: "absolute", top: 14, right: 14, gap: 6, fontSize: 12 }}><Icon name="check" size={14} stroke={2.4} />Print-ready</span>
       </div>
-      <p key={v.key + "d"} className="page-fade" style={{ margin: "0 4px", fontSize: 14, lineHeight: 1.45, color: "#3c4043", minHeight: 40 }}>{v.description}</p>
+      <p key={v.key + "d"} className="page-fade" style={{ margin: "0 4px", fontSize: 14, lineHeight: 1.45, color: "var(--text2)", minHeight: 40 }}>{v.description}</p>
       <div className="row">
         {design.variants.map((x) => (
           <button key={x.key} onClick={() => (haptic(), setSel(x.key))} aria-pressed={x.key === sel} aria-label={`Version ${x.key}, ${x.name}`} className="grow col thumb" style={{ position: "relative", height: 112, borderRadius: 18, border: x.key === sel ? "3px solid var(--ink)" : "3px solid transparent", background: bgFor(x.garmentColor), alignItems: "center", padding: "6px 14px", gap: 2, cursor: "pointer" }}>
@@ -412,7 +479,8 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
   const [vk, setVk] = useState(variant);
   const v = design.variants.find((x) => x.key === vk) ?? design.variants[0];
   const plain = design.brief.print === "No print";
-  const me = useLoad(api.me);
+  const [side, setSide] = useState<"front" | "back">("front");
+  const me = useLoad("me", api.me);
   const price = me.data?.prices[design.product];
   const [size, setSize] = useState<Size>("M");
   const [qty, setQty] = useState(1);
@@ -482,8 +550,14 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
         <button className="circle" aria-label="Share design" onClick={() => shareLink(`I designed this ${productWord(design.product)} on Forma`)}><Icon name="share" size={20} /></button>
       </div>
       <div className="swap" key={v.key} style={{ position: "relative", marginTop: 12, height: 320, borderRadius: 28, background: bgFor(v.garmentColor), display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div className="float" style={{ width: 240 }}><Mockup product={design.product} variant={v} /></div>
+        <div className="float" style={{ width: 240, marginTop: -24 }}><Mockup product={design.product} variant={v} side={side} /></div>
         <span className="glasschip" style={{ position: "absolute", top: 14, left: 14 }}>{plain ? v.name : `Version ${v.key} · ${v.name}`}</span>
+        <div className="glasschip row" style={{ position: "absolute", bottom: 14, left: "50%", transform: "translateX(-50%)", padding: 4, gap: 0 }}>
+          {(["front", "back"] as const).map((x) => (
+            <button key={x} aria-pressed={side === x} onClick={() => (haptic(), setSide(x))} style={{ height: 36, padding: "0 16px", borderRadius: 999, border: "none", background: side === x ? "var(--ink)" : "transparent", color: side === x ? "var(--bg)" : "var(--ink)", fontWeight: 600, fontSize: 13, cursor: "pointer" }}>{x === "front" ? "Front" : "Back"}</button>
+          ))}
+        </div>
+        <button aria-label="View in 3D" onClick={() => nav.go({ name: "view3d", design, variant: v.key })} style={{ position: "absolute", bottom: 14, right: 14, width: 48, height: 48, borderRadius: 999, border: "none", background: "var(--ink)", color: "var(--bg)", fontWeight: 700, fontSize: 14, cursor: "pointer", boxShadow: "0 8px 20px rgba(0,0,0,.25)" }}>3D</button>
       </div>
       <div className="col" style={{ padding: "18px 6px 0", gap: 20 }}>
         <div className="row between" style={{ alignItems: "flex-start" }}>
@@ -501,7 +575,7 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
             <span className="label">{plain ? "Colour" : "Version"} · {v.name}</span>
             <div className="row" style={{ gap: 10 }}>
               {design.variants.map((x) => (
-                <button key={x.key} aria-label={x.name} aria-pressed={x.key === v.key} onClick={() => (haptic(), setVk(x.key))} style={{ width: 40, height: 40, borderRadius: 999, background: x.garmentColor, border: "1px solid rgba(0,0,0,.15)", boxShadow: x.key === v.key ? "0 0 0 3px var(--bg), 0 0 0 5px var(--ink)" : "none", cursor: "pointer" }} />
+                <button key={x.key} aria-label={x.name} aria-pressed={x.key === v.key} onClick={() => (haptic(), setVk(x.key))} style={{ width: 40, height: 40, borderRadius: 999, background: x.garmentColor, border: "1px solid rgba(128,128,128,.45)", boxShadow: x.key === v.key ? "0 0 0 3px var(--bg), 0 0 0 5px var(--ink)" : "none", cursor: "pointer" }} />
               ))}
             </div>
           </div>
@@ -516,7 +590,7 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
         </div>
         <div className="row between">
           <span style={{ fontSize: 15, fontWeight: 600 }}>Quantity</span>
-          <div className="row" style={{ gap: 0, border: "1px solid var(--line)", borderRadius: 999, background: "#fff" }}>
+          <div className="row" style={{ gap: 0, border: "1px solid var(--line)", borderRadius: 999, background: "var(--surface)" }}>
             <button aria-label="Fewer" onClick={() => setQty(Math.max(1, qty - 1))} style={{ width: 44, height: 44, border: "none", background: "none", fontSize: 20, cursor: "pointer" }}>−</button>
             <span style={{ minWidth: 24, textAlign: "center", fontWeight: 600 }}>{qty}</span>
             <button aria-label="More" onClick={() => setQty(Math.min(50, qty + 1))} style={{ width: 44, height: 44, border: "none", background: "none", fontSize: 20, cursor: "pointer" }}>+</button>
@@ -532,8 +606,8 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
           <span style={{ fontSize: 15, fontWeight: 600 }}>Tech pack</span>
           <span className="small muted">Sent to the print shop the moment you pay</span>
           <dl style={{ margin: "6px 0 0", display: "grid", gridTemplateColumns: "auto 1fr", gap: "6px 12px", fontSize: 13 }}>
-            <dt className="muted">Blank</dt><dd style={{ margin: 0 }}>{productLabel(design.product)}, <span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 999, background: v.garmentColor, border: "1px solid rgba(0,0,0,.15)" }} /> {blankName(v.garmentColor)}</dd>
-            <dt className="muted">Print</dt><dd style={{ margin: 0 }}>{plain ? "None" : `${design.brief.print}, chest`}</dd>
+            <dt className="muted">Blank</dt><dd style={{ margin: 0 }}>{productLabel(design.product)}, <span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 999, background: v.garmentColor, border: "1px solid rgba(128,128,128,.45)" }} /> {blankName(v.garmentColor)}</dd>
+            <dt className="muted">Print</dt><dd style={{ margin: 0 }}>{plain ? "None" : `${design.brief.print}, ${placementLabel(v.placement)}`}</dd>
             {!plain && <><dt className="muted">File</dt><dd style={{ margin: 0 }}>Vector SVG</dd></>}
           </dl>
         </div>
@@ -584,7 +658,7 @@ function PaySheet({ label, title, amount, text, onClose, children, waiting = fal
 
 /* ---------- 7. Order tracking ---------- */
 export function OrderView({ nav, id }: { nav: Nav; id: string }) {
-  const { data, error, reload } = useLoad(() => api.order(id), [id]);
+  const { data, error, reload } = useLoad(`order:${id}`, () => api.order(id));
   const [filled, setFilled] = useState(false);
   useEffect(() => {
     if (!data) return;
@@ -632,7 +706,7 @@ export function OrderView({ nav, id }: { nav: Nav; id: string }) {
           const t = at(s.key);
           return (
             <li key={s.key} className="row" style={{ gap: 14 }}>
-              {state === "done" ? <span className="check-pop" style={{ width: 26, height: 26, borderRadius: 999, background: "var(--ink)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}><Icon name="check" size={14} stroke={2.6} /></span>
+              {state === "done" ? <span className="check-pop" style={{ width: 26, height: 26, borderRadius: 999, background: "var(--ink)", color: "var(--on-ink)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}><Icon name="check" size={14} stroke={2.6} /></span>
                 : state === "now" ? <span className="pulse" style={{ width: 26, height: 26, borderRadius: 999, background: "var(--blue)", boxShadow: "0 0 0 5px rgba(47,91,255,.18)", flex: "none" }} />
                 : <span style={{ width: 26, height: 26, borderRadius: 999, border: "2px solid #d5d5d0", flex: "none" }} />}
               <div className="col">
@@ -650,12 +724,12 @@ export function OrderView({ nav, id }: { nav: Nav; id: string }) {
 /* ---------- My designs / Orders ---------- */
 export function Mine({ nav, tab: t0 = "designs" }: { nav: Nav; tab?: "designs" | "orders" }) {
   const [tab, setTab] = useState(t0);
-  const designs = useLoad(api.myDesigns);
-  const orders = useLoad(api.orders);
+  const designs = useLoad("mine", api.myDesigns);
+  const orders = useLoad("orders", api.orders);
   return (
     <div className="screen">
       <div className="row between"><span className="circle" style={{ visibility: "hidden" }} /><span className="title">My designs</span><span className="circle" style={{ visibility: "hidden" }} /></div>
-      <div className="row" style={{ padding: 4, borderRadius: 999, background: "#efefec", margin: "16px 0 14px", gap: 0 }}>
+      <div className="row" style={{ padding: 4, borderRadius: 999, background: "var(--soft)", margin: "16px 0 14px", gap: 0 }}>
         {(["designs", "orders"] as const).map((x) => (
           <button key={x} aria-pressed={tab === x} onClick={() => setTab(x)} className="grow" style={{ height: 40, borderRadius: 999, border: "none", background: tab === x ? "var(--ink)" : "transparent", color: tab === x ? "#fff" : "var(--ink)", fontWeight: tab === x ? 600 : 500, cursor: "pointer" }}>{x === "designs" ? "Designs" : "Orders"}</button>
         ))}
@@ -691,9 +765,10 @@ function OrderRow({ o, onOpen }: { o: OrderWithDesign; onOpen: () => void }) {
 export function Detail({ nav, design }: { nav: Nav; design: Design }) {
   const v = pickVariant(design);
   return (
-    <div style={{ minHeight: "100dvh", position: "relative" }}>
-      <div style={{ height: 460, background: bgFor(v.garmentColor), display: "flex", alignItems: "center", justifyContent: "center" }}>
+    <div style={{ minHeight: "100%", position: "relative" }}>
+      <div style={{ position: "relative", height: 460, background: bgFor(v.garmentColor), display: "flex", alignItems: "center", justifyContent: "center" }}>
         <div className="rise float" style={{ width: 250, marginTop: 30 }}><Mockup product={design.product} variant={v} /></div>
+        <button aria-label="View in 3D" onClick={() => nav.go({ name: "view3d", design, variant: v.key })} style={{ position: "absolute", top: 380, right: 16, width: 48, height: 48, borderRadius: 999, border: "none", background: "var(--ink)", color: "var(--bg)", fontWeight: 700, fontSize: 14, cursor: "pointer", boxShadow: "0 8px 20px rgba(0,0,0,.25)" }}>3D</button>
       </div>
       <div className="row between" style={{ position: "absolute", top: "calc(var(--top) + 8px)", left: 12, right: 12 }}>
         <button className="circle" aria-label="Back to feed" onClick={nav.back}><Icon name="back" size={20} stroke={2} /></button>
@@ -714,6 +789,71 @@ export function Detail({ nav, design }: { nav: Nav; design: Design }) {
         <div className="row">
           <button className="btn light grow" onClick={() => nav.go({ name: "create", prompt: design.prompt, product: design.product })}><Icon name="remix" size={18} stroke={2} />Remix</button>
           <button className="btn grow" style={{ flex: 1.4 }} onClick={() => nav.go({ name: "make", design, variant: v.key })}>Order this</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- 3D view ---------- */
+export function View3D({ nav, design, variant }: { nav: Nav; design: Design; variant: Variant["key"] }) {
+  const v = design.variants.find((x) => x.key === variant) ?? design.variants[0];
+  const me = useLoad("me", api.me);
+  const [auto, setAuto] = useState(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [angle, setAngle] = useState(0);
+  const dragFrom = useRef<{ x: number; a: number } | null>(null);
+  useEffect(() => {
+    if (!auto) return;
+    let raf = 0;
+    let last = performance.now();
+    const step = (t: number) => {
+      setAngle((a) => (a + (t - last) * 0.04) % 360);
+      last = t;
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [auto]);
+  const face = (side: "front" | "back"): React.CSSProperties => ({ position: "absolute", inset: 0, backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden", transform: side === "back" ? "rotateY(180deg)" : undefined });
+  return (
+    <div className="screen col" style={{ background: bgFor(v.garmentColor), minHeight: "100%", paddingBottom: "calc(var(--bottom) + 16px)" }}>
+      <div className="row between">
+        <button className="circle" aria-label="Close 3D view" onClick={nav.back}><Icon name="close" size={20} /></button>
+        <span className="glasschip row" style={{ gap: 8 }}><Icon name="box" size={16} stroke={2} />3D view</span>
+        <button className="circle" aria-label="Share" onClick={() => shareLink(`Look at this ${productWord(design.product)} on Forma`)}><Icon name="share" size={20} /></button>
+      </div>
+      <div
+        className="grow col"
+        style={{ alignItems: "center", justifyContent: "center", touchAction: "pan-y", cursor: "grab" }}
+        onPointerDown={(e) => {
+          setAuto(false);
+          dragFrom.current = { x: e.clientX, a: angle };
+          (e.target as Element).setPointerCapture?.(e.pointerId);
+        }}
+        onPointerMove={(e) => dragFrom.current && setAngle(dragFrom.current.a + (e.clientX - dragFrom.current.x) * 0.8)}
+        onPointerUp={() => (dragFrom.current = null)}
+      >
+        <div style={{ perspective: 1100, width: 260, height: 260 }}>
+          <div style={{ position: "relative", width: "100%", height: "100%", transformStyle: "preserve-3d", transform: `rotateY(${angle}deg)` }}>
+            <div style={face("front")}><Mockup product={design.product} variant={v} side="front" /></div>
+            <div style={face("back")}><Mockup product={design.product} variant={v} side="back" /></div>
+          </div>
+        </div>
+        <span aria-hidden="true" style={{ marginTop: 26, width: 180, height: 22, borderRadius: "50%", background: "radial-gradient(closest-side, rgba(14,15,16,.22), rgba(14,15,16,0))" }} />
+        <span className="small row" style={{ gap: 8, marginTop: 18, color: "var(--text2)" }}><Icon name="remix" size={16} stroke={2} />Drag to turn it around</span>
+      </div>
+      <div className="col" style={{ gap: 12 }}>
+        <div className="glasschip row" style={{ alignSelf: "center", padding: 4, gap: 4 }}>
+          <button aria-pressed={auto} onClick={() => setAuto(!auto)} style={{ height: 40, padding: "0 16px", borderRadius: 999, border: "none", background: auto ? "var(--ink)" : "transparent", color: auto ? "var(--bg)" : "var(--ink)", fontWeight: 600, cursor: "pointer" }}>Auto-turn</button>
+          <button onClick={() => (setAuto(false), setAngle(0))} style={{ height: 40, padding: "0 16px", borderRadius: 999, border: "none", background: "transparent", color: "var(--ink)", fontWeight: 500, cursor: "pointer" }}>Front</button>
+          <button onClick={() => (setAuto(false), setAngle(180))} style={{ height: 40, padding: "0 16px", borderRadius: 999, border: "none", background: "transparent", color: "var(--ink)", fontWeight: 500, cursor: "pointer" }}>Back</button>
+        </div>
+        <div className="card row" style={{ gap: 8, padding: "10px 10px 10px 16px", borderRadius: 26 }}>
+          <div className="col grow">
+            <span style={{ fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v.name} {productWord(design.product)}</span>
+            <span className="small muted">{me.data ? fmt(me.data.prices[design.product]) : "…"} so'm</span>
+          </div>
+          <button className="btn" style={{ height: 52 }} onClick={() => nav.go({ name: "make", design, variant: v.key })}>Order this</button>
         </div>
       </div>
     </div>

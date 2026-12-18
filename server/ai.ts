@@ -21,7 +21,8 @@ const SYSTEM = `You are Forma's print designer. People in Tashkent describe a T-
 Design three clearly different takes on the idea: change the composition, scale or mood, not just the colour.
 
 Rules for every artwork:
-- One standalone SVG, viewBox="0 0 600 600", printed on the chest at about 25 x 25 cm.
+- One standalone SVG, viewBox="0 0 600 600".
+- placement says where it is printed: "chest" (about 25 x 25 cm, the default), "sleeves" (the artwork repeats as a pattern down both sleeves) or "hem" (it repeats as a band around the bottom). For sleeves and hem, draw one seamless tile that looks good repeated. Use at least one chest version unless the idea asks otherwise.
 - Transparent background: never fill the whole canvas.
 - Plain vector shapes only (path, circle, ellipse, rect, line, polyline, polygon, g, defs, linearGradient, radialGradient, pattern, clipPath, use, text). No images, scripts, filters, masks, CSS or external links.
 - At most 3 ink colours, and they must stand out on the chosen blank.
@@ -37,6 +38,7 @@ const VariantSchema = z.object({
   garmentColor: z.string(),
   inkColors: z.array(z.string()),
   svg: z.string(),
+  placement: z.enum(["chest", "sleeves", "hem"]),
 });
 const ResultSchema = z.object({
   brief: z.object({ palette: z.string(), motif: z.string(), print: z.string() }),
@@ -64,13 +66,14 @@ const jsonSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["name", "description", "garmentColor", "inkColors", "svg"],
+        required: ["name", "description", "garmentColor", "inkColors", "svg", "placement"],
         properties: {
           name: { type: "string", description: "1-2 words, e.g. 'Chest panel'" },
           description: { type: "string", description: "One short sentence a customer understands" },
           garmentColor: { type: "string", enum: Object.values(BLANKS) },
           inkColors: { type: "array", items: { type: "string" } },
           svg: { type: "string" },
+          placement: { type: "string", enum: ["chest", "sleeves", "hem"] },
         },
       },
     },
@@ -118,6 +121,7 @@ export async function generateDesigns(prompt: string, product: Product) {
       garmentColor: Object.values(BLANKS).includes(v.garmentColor) ? v.garmentColor : BLANKS.white,
       inkColors: v.inkColors.slice(0, 3),
       svg,
+      placement: v.placement,
     });
   });
   if (!variants.length) throw new DesignError("The designs came back unusable. Please try again.");

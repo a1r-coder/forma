@@ -94,6 +94,10 @@ export const GARMENT = {
     opening: "M118 56 C124 84 176 84 182 56",
     details: "M141 74 L140 90 M159 74 L160 90 M104 226 L196 226 L206 272 L94 272 Z M70 284 L230 284 M243 204 L262 200 M57 204 L38 200",
     print: { x: 98, y: 92, w: 104, h: 104 },
+    sleeves: "M54 72 L28 106 L9 194 L39 216 L56 204 L68 146 L74 96 Z M246 72 L272 106 L291 194 L261 216 L244 204 L232 146 L226 96 Z",
+    hem: { y: 240 },
+    backHood: "M102 56 C98 8 202 8 198 56 L192 118 C168 132 132 132 108 118 Z",
+    backNeck: "",
   },
   tee: {
     body: "M96 40 C110 36 122 32 129 30 C136 46 164 46 171 30 C178 32 190 36 204 40 L262 64 C270 68 275 75 277 83 L291 124 L249 144 L232 112 L234 282 C234 290 228 296 220 296 L80 296 C72 296 66 290 66 282 L68 112 L51 144 L9 124 L23 83 C25 75 30 68 38 64 Z",
@@ -101,6 +105,10 @@ export const GARMENT = {
     opening: "M129 30 C136 50 164 50 171 30",
     details: "M51 144 L60 140 M249 144 L240 140",
     print: { x: 92, y: 64, w: 116, h: 116 },
+    sleeves: "M96 40 L38 64 L9 124 L51 144 L68 112 L74 70 Z M204 40 L262 64 L291 124 L249 144 L232 112 L226 70 Z",
+    hem: { y: 246 },
+    backHood: "",
+    backNeck: "M129 30 C140 38 160 38 171 30",
   },
 };
 
@@ -117,34 +125,64 @@ export const blankName = (hex: string) => BLANK_NAMES[hex.toUpperCase()] ?? hex;
 
 export const svgUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
-// The garment with the artwork placed in the chest print area.
-export function Mockup({ product, variant, label }: { product: Product; variant: Variant; label?: string }) {
+// The garment with its artwork: on the chest, repeated down the sleeves, or as
+// a band around the hem. side="back" shows the back of the garment.
+export function Mockup({ product, variant, label, side = "front" }: { product: Product; variant: Variant; label?: string; side?: "front" | "back" }) {
   const g = GARMENT[product];
   const id = useId().replace(/:/g, "");
   const light = luminance(variant.garmentColor) > 140;
   const line = light ? "rgba(0,0,0,0.14)" : "rgba(255,255,255,0.14)";
+  const place = variant.placement ?? "chest";
+  const art = svgUrl(variant.svg);
+  const tile = 34;
+  const back = side === "back";
+  const edge = document.documentElement.dataset.theme === "dark" ? "rgba(255,255,255,0.22)" : "rgba(0,0,0,0.08)";
   return (
-    <svg role="img" aria-label={label ?? `${product === "hoodie" ? "Hoodie" : "T-shirt"}: ${variant.name}`} viewBox="0 0 300 300" style={{ width: "100%", height: "auto", display: "block", overflow: "visible" }}>
+    <svg role="img" aria-label={label ?? `${product === "hoodie" ? "Hoodie" : "T-shirt"}, ${back ? "back" : "front"}: ${variant.name}`} viewBox="0 0 300 300" style={{ width: "100%", height: "auto", display: "block", overflow: "visible" }}>
       <defs>
         <linearGradient id={`s${id}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#fff" stopOpacity={light ? 0.0 : 0.08} />
+          <stop offset="0" stopColor="#fff" stopOpacity={light ? 0 : 0.08} />
           <stop offset="0.55" stopColor="#000" stopOpacity="0" />
           <stop offset="1" stopColor="#000" stopOpacity={light ? 0.1 : 0.22} />
         </linearGradient>
+        <clipPath id={`c${id}`}><path d={g.body} /></clipPath>
+        <pattern id={`p${id}`} width={tile} height={tile} patternUnits="userSpaceOnUse">
+          <image href={art} width={tile} height={tile} />
+        </pattern>
       </defs>
-      {g.hood && <path d={g.hood} fill={variant.garmentColor} stroke="rgba(0,0,0,0.08)" strokeWidth="1.5" />}
-      <path d={g.body} fill={variant.garmentColor} stroke="rgba(0,0,0,0.08)" strokeWidth="1.5" />
+      {g.hood && !back && <path d={g.hood} fill={variant.garmentColor} stroke={edge} strokeWidth="1.5" />}
+      <path d={g.body} fill={variant.garmentColor} stroke={edge} strokeWidth="1.5" />
+      <g clipPath={`url(#c${id})`}>
+        {place === "sleeves" && <path d={g.sleeves} fill={`url(#p${id})`} />}
+        {place === "hem" && <rect x="0" y={g.hem.y} width="300" height={300 - g.hem.y} fill={`url(#p${id})`} />}
+      </g>
       <path d={g.body} fill={`url(#s${id})`} />
-      {g.hood && <path d={g.opening} fill="none" stroke={line} strokeWidth="5" strokeLinecap="round" />}
-      {!g.hood && <path d={g.opening} fill="none" stroke={line} strokeWidth="5" strokeLinecap="round" />}
-      <path d={g.details} fill="none" stroke={line} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-      <image href={svgUrl(variant.svg)} x={g.print.x} y={g.print.y} width={g.print.w} height={g.print.h} preserveAspectRatio="xMidYMid meet" />
+      {back ? (
+        <>
+          {g.backHood && <path d={g.backHood} fill={variant.garmentColor} stroke="rgba(0,0,0,0.1)" strokeWidth="1.5" />}
+          {g.backHood && <path d={g.backHood} fill={light ? "rgba(0,0,0,0.05)" : "rgba(0,0,0,0.18)"} />}
+          {g.backNeck && <path d={g.backNeck} fill="none" stroke={line} strokeWidth="4" strokeLinecap="round" />}
+        </>
+      ) : (
+        <>
+          <path d={g.opening} fill="none" stroke={line} strokeWidth="5" strokeLinecap="round" />
+          <path d={g.details} fill="none" stroke={line} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          {place === "chest" && <image href={art} x={g.print.x} y={g.print.y} width={g.print.w} height={g.print.h} preserveAspectRatio="xMidYMid meet" />}
+        </>
+      )}
     </svg>
   );
 }
 
+export const placementLabel = (p?: Variant["placement"]) => (p === "sleeves" ? "both sleeves" : p === "hem" ? "hem band" : "chest");
+
 export const bgFor = (hex: string) => {
   const n = parseInt(hex.slice(1), 16);
+  if (document.documentElement.dataset.theme === "dark") {
+    // dark cards: a deep tint of the garment colour, lifted so dark garments stay visible
+    const mixD = (c: number) => Math.round(38 + (c - 38) * 0.22);
+    return `rgb(${mixD(n >> 16)}, ${mixD((n >> 8) & 255)}, ${mixD(n & 255)})`;
+  }
   // light blanks (white, cream) need a darker card so the garment stays visible
   if (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 200) return "#E6E3DC";
   const mix = (c: number) => Math.round(c + (243 - c) * 0.78);

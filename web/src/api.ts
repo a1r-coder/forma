@@ -16,6 +16,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   me: () => call<{ user: { first_name?: string }; prices: { tee: number; hoodie: number }; demoPayments: boolean }>("/me"),
   feed: () => call<{ basics: Design[]; designs: Design[] }>("/feed"),
+  search: (q: string) => call<Design[]>(`/search?q=${encodeURIComponent(q)}`),
   myDesigns: () => call<Design[]>("/designs/mine"),
   design: (id: string) => call<Design>(`/designs/${id}`),
   createDesign: (prompt: string, product: "tee" | "hoodie") =>

@@ -15,6 +15,9 @@ const art = {
   nomad: (c: string) => svg(`<text x="300" y="320" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="800" font-size="140" letter-spacing="8" fill="${c}">NOMAD</text><text x="300" y="380" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="34" letter-spacing="12" fill="${c}">TASHKENT</text>`),
   toshkent: (c: string) => svg(`<text x="300" y="315" text-anchor="middle" font-family="Georgia, serif" font-style="italic" font-size="120" fill="${c}">Toshkent</text><rect x="200" y="350" width="200" height="6" rx="3" fill="${c}"/>`),
   waves: (c: string) => svg(`<g fill="none" stroke="${c}" stroke-width="22" stroke-linecap="round"><path d="M100 220 q50 -50 100 0 t100 0 t100 0 t100 0"/><path d="M100 300 q50 -50 100 0 t100 0 t100 0 t100 0"/><path d="M100 380 q50 -50 100 0 t100 0 t100 0 t100 0"/></g>`),
+  // single seamless tiles for sleeve and hem patterns
+  tile: (c: string) => svg(`<rect x="150" y="150" width="300" height="300" fill="${c}"/><rect x="150" y="150" width="300" height="300" fill="${c}" transform="rotate(45 300 300)"/>`),
+  wave: (c: string) => svg(`<path d="M0 300 q150 -150 300 0 t300 0" fill="none" stroke="${c}" stroke-width="70" stroke-linecap="round"/>`),
   chimgan: (c: string) => svg(`<path d="M80 470 L230 220 L300 320 L380 170 L520 470 Z" fill="${c}"/><circle cx="440" cy="150" r="36" fill="none" stroke="${c}" stroke-width="16"/>`),
 };
 
@@ -45,9 +48,9 @@ export const READY: Design[] = [
     v("C", "Ikat sand", "Rust red on a sand tee.", "#D9C6A5", art.ikat("#8A2E1F")),
   ]),
   item("andalus", "hoodie", "Hoodie with Andalusian star tiles, sage and cream", { palette: "Sage · cream", motif: "Zellige stars", print: DTF1 }, [
-    v("A", "Zellige", "Star tiles framed on the chest.", "#7E9A84", art.tiles("#EFE8D6")),
-    v("B", "Zellige navy", "Gold tiles on navy.", "#2F4A6B", art.tiles("#E9D7A6")),
-    v("C", "Zellige cream", "Sage tiles on a cream hoodie.", "#EFE8D6", art.tiles("#7E9A84")),
+    { ...v("A", "Zellige", "Star tiles run down both sleeves. Quiet from the front, striking from the side.", "#7E9A84", art.tile("#EFE8D6")), placement: "sleeves" },
+    v("B", "Zellige panel", "One framed tile panel on the chest, like a courtyard window.", "#7E9A84", art.tiles("#EFE8D6")),
+    { ...v("C", "Zellige hem", "Colours flipped: a cream hoodie with a band of sage tiles at the hem.", "#EFE8D6", art.tile("#7E9A84")), placement: "hem" },
   ]),
   item("registan", "tee", "Registan arch in gold on a navy tee", { palette: "Navy · gold", motif: "Arches", print: DTF1 }, [
     v("A", "Registan", "A gold double arch, like the madrasa gates.", "#2F4A6B", art.arch("#E9D7A6")),
@@ -87,7 +90,7 @@ export const READY: Design[] = [
   item("waves", "hoodie", "Three calm waves on a sky hoodie", { palette: "Navy · white", motif: "Waves", print: DTF1 }, [
     v("A", "Waves", "Three soft waves across the chest.", "#2F4A6B", art.waves("#F4F4F2")),
     v("B", "Waves white", "Navy waves on white.", "#F5F5F2", art.waves("#2F4A6B")),
-    v("C", "Waves sand", "Brown waves on sand.", "#D9C6A5", art.waves("#5A2E12")),
+    { ...v("C", "Wave hem", "Small waves around the hem.", "#D9C6A5", art.wave("#5A2E12")), placement: "hem" },
   ]),
 ];
 

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
-import { tg } from "./tg";
-import { Feed, Create, Generating, Takes, Make, OrderView, Mine, Detail, type Route, type Nav } from "./screens";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { tg, haptic } from "./tg";
+import { Feed, Create, Generating, Takes, Make, OrderView, Mine, Detail, Search, View3D, type Route, type Nav } from "./screens";
 
 function initialRoute(): Route {
   const q = new URLSearchParams(location.search);
@@ -8,52 +8,135 @@ function initialRoute(): Route {
   return order ? { name: "order", id: order } : { name: "feed" };
 }
 
+// Every open screen is a full-screen layer with its own scroll, like a native
+// navigation stack. Layers under the top stay alive, so going back is instant
+// and keeps their data and scroll position.
+interface Layer {
+  id: number;
+  route: Route;
+  anim: "push" | "fade" | "none";
+}
+
+let nextId = 1;
+const layer = (route: Route, anim: Layer["anim"]): Layer => ({ id: nextId++, route, anim });
+const DURATION = 300;
+const EDGE = 24; // px from the left edge where a back swipe can start
+
 export default function App() {
-  const [stack, setStack] = useState<Route[]>(() => [initialRoute()]);
-  const [dir, setDir] = useState<"push" | "back" | "fade">("fade");
-  const [n, setN] = useState(0); // changes on every navigation so the page animates
-  const route = stack[stack.length - 1];
+  const [stack, setStack] = useState<Layer[]>(() => [layer(initialRoute(), "none")]);
+  const [leaving, setLeaving] = useState<number | null>(null);
+  const [drag, setDrag] = useState<number | null>(null); // back-swipe distance in px
+  const stackRef = useRef(stack);
+  stackRef.current = stack;
+  const leavingRef = useRef(leaving);
+  leavingRef.current = leaving;
+
   const [splash, setSplash] = useState<"on" | "out" | "off">("on");
   useEffect(() => {
     const a = setTimeout(() => setSplash("out"), 1400);
     const b = setTimeout(() => setSplash("off"), 1800);
     return () => (clearTimeout(a), clearTimeout(b));
   }, []);
-  const move = (d: "push" | "back" | "fade", f: (s: Route[]) => Route[]) => {
-    setDir(d);
-    setN((x) => x + 1);
-    setStack(f);
-  };
+
+  const back = useCallback(() => {
+    const s = stackRef.current;
+    if (leavingRef.current !== null) return;
+    if (s.length < 2) return setStack([layer({ name: "feed" }, "fade")]);
+    const top = s[s.length - 1];
+    setLeaving(top.id);
+    setTimeout(() => {
+      setStack((cur) => cur.filter((e) => e.id !== top.id));
+      setLeaving(null);
+      setDrag(null);
+    }, DURATION);
+  }, []);
 
   const nav: Nav = {
-    go: (r) => move("push", (s) => [...s, r]),
-    replace: (r) => move("fade", (s) => [...s.slice(0, -1), r]),
-    back: () => move("back", (s) => (s.length > 1 ? s.slice(0, -1) : [{ name: "feed" }])),
-    root: (r) => move("fade", () => [r]),
+    go: (r) => setStack((s) => [...s, layer(r, "push")]),
+    replace: (r) => setStack((s) => [...s.slice(0, -1), layer(r, "fade")]),
+    back,
+    root: (r) => setStack([layer(r, "none")]),
   };
 
-  const onBack = useCallback(() => {
-    setDir("back");
-    setN((x) => x + 1);
-    setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
-  }, []);
   useEffect(() => {
     const b = tg?.BackButton;
     if (!b) return;
     if (stack.length > 1) b.show();
     else b.hide();
-    b.onClick(onBack);
-    return () => b.offClick(onBack);
-  }, [stack.length, onBack]);
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [route]);
+    b.onClick(back);
+    return () => b.offClick(back);
+  }, [stack.length, back]);
+
+  // Swipe from the left edge to go back.
+  const start = useRef<{ x: number; y: number; t: number; locked: boolean } | null>(null);
+  const onTouchStart = (e: React.TouchEvent) => {
+    if (stack.length < 2 || leaving !== null) return;
+    const p = e.touches[0];
+    if (p.clientX > EDGE) return;
+    start.current = { x: p.clientX, y: p.clientY, t: Date.now(), locked: false };
+  };
+  const onTouchMove = (e: React.TouchEvent) => {
+    const s = start.current;
+    if (!s) return;
+    const p = e.touches[0];
+    const dx = p.clientX - s.x;
+    const dy = Math.abs(p.clientY - s.y);
+    if (!s.locked) {
+      if (dy > 12 && dy > dx) return void (start.current = null); // vertical scroll wins
+      if (dx > 8) s.locked = true;
+      else return;
+    }
+    setDrag(Math.max(0, dx));
+  };
+  const onTouchEnd = () => {
+    const s = start.current;
+    start.current = null;
+    if (!s || drag === null) return setDrag(null);
+    const speed = drag / Math.max(1, Date.now() - s.t);
+    if (drag > window.innerWidth / 3 || speed > 0.6) {
+      haptic();
+      back();
+    } else setDrag(null);
+  };
+
+  const top = stack.length - 1;
+  const width = window.innerWidth || 390;
+  const progress = drag !== null ? Math.min(1, drag / width) : leaving !== null ? 1 : 0;
+  const following = drag !== null && leaving === null; // follow the finger without easing
+  const ease = `transform ${DURATION}ms cubic-bezier(.2,.8,.2,1)`;
 
   return (
     <>
-      <div key={n} className={`page-${dir}`} style={{ minHeight: "100%" }}>
-        {screen(route, nav)}
-      </div>
+      {stack.map((e, i) => {
+        const isTop = i === top;
+        const under = i === top - 1;
+        const isLeaving = e.id === leaving;
+        let style: React.CSSProperties = {};
+        let cls = "layer";
+        if (isTop) {
+          if (drag !== null || isLeaving) {
+            style = { transform: `translateX(${progress * 100}%)`, transition: following ? "none" : ease, boxShadow: "-20px 0 40px rgba(0,0,0,.08)" };
+          } else cls += ` layer-${e.anim}`;
+        } else if (under) {
+          const moving = drag !== null || leaving !== null;
+          if (moving) style = { transform: `translateX(${-30 + progress * 30}%)`, transition: following ? "none" : ease };
+          else if (stack[top].anim === "push") cls += " layer-under";
+          else style = { visibility: "hidden" };
+        } else style = { visibility: "hidden" };
+        return (
+          <div
+            key={e.id}
+            className={cls}
+            style={{ ...style, zIndex: i + 1 }}
+            aria-hidden={!isTop}
+            onTouchStart={isTop ? onTouchStart : undefined}
+            onTouchMove={isTop ? onTouchMove : undefined}
+            onTouchEnd={isTop ? onTouchEnd : undefined}
+          >
+            <div className="scroller">{screen(e.route, nav)}</div>
+          </div>
+        );
+      })}
       {splash !== "off" && (
         <div className={`splash ${splash === "out" ? "out" : ""}`} role="status" aria-label="Opening Forma">
           <div className="word" aria-hidden="true">
@@ -75,5 +158,7 @@ function screen(route: Route, nav: Nav) {
     case "order": return <OrderView nav={nav} id={route.id} />;
     case "mine": return <Mine nav={nav} tab={route.tab} />;
     case "detail": return <Detail nav={nav} design={route.design} />;
+    case "search": return <Search nav={nav} />;
+    case "view3d": return <View3D nav={nav} design={route.design} variant={route.variant} />;
   }
 }

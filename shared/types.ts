@@ -18,7 +18,10 @@ export interface Variant {
   garmentColor: string; // hex
   inkColors: string[]; // hex
   svg: string; // sanitized artwork, viewBox 0 0 600 600
+  placement?: Placement; // where the artwork is printed; chest when missing
 }
+
+export type Placement = "chest" | "sleeves" | "hem";
 
 export interface Design {
   id: string;
