@@ -523,34 +523,79 @@ const PLACEMENTS: { key: Placement | undefined; label: string; hint: string }[] 
   { key: "hem", label: "Hem band", hint: "Pattern around the bottom" },
 ];
 
+type Msg =
+  | { id: number; role: "user"; text: string }
+  | { id: number; role: "ai"; status: "working" | "done" | "error"; step: number; design?: Design; error?: string; request: { prompt: string; product: Product; prefs: Prefs } };
+let msgId = 1;
+const CHAT_STEPS = ["Reading your idea", "Writing the brief", "Drawing 3 versions", "Checking print size and colours"];
+
+// Create is a conversation: your idea is a message, the designs come back as a
+// reply in the same thread, and follow-ups refine the last design.
 export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav: Nav; prompt?: string; product?: Product }) {
   const [prompt, setPrompt] = useState(p0);
   const [product, setProduct] = useState<Product>(pr0);
   const [open, setOpen] = useState(false);
   const [options, setOptions] = useState(false);
   const [prefs, setPrefs] = useState<Prefs>({});
+  const [msgs, setMsgs] = useState<Msg[]>([]);
   const ref = useRef<HTMLTextAreaElement>(null);
-  // keyboard up as the sheet arrives, like a native composer
+  const end = useRef<HTMLDivElement>(null);
+  const busy = msgs.some((m) => m.role === "ai" && m.status === "working");
+  const lastDesign = [...msgs].reverse().find((m): m is Extract<Msg, { role: "ai" }> => m.role === "ai" && !!m.design)?.design;
+  const chatting = msgs.length > 0;
+
   useEffect(() => {
     const t = setTimeout(() => ref.current?.focus(), 350);
     return () => clearTimeout(t);
   }, []);
-  const submit = () => {
-    if (prompt.trim().length < 3) return toast("Write your idea first");
-    haptic();
-    ref.current?.blur();
-    nav.go({ name: "generating", prompt: prompt.trim(), product, prefs });
+  // keep the newest message in view, like a chat
+  useEffect(() => {
+    // scroll the whole thread up past the composer, padding included
+    const sc = end.current?.closest(".scroller") as HTMLElement | null;
+    if (sc) requestAnimationFrame(() => sc.scrollTo({ top: sc.scrollHeight, behavior: "smooth" }));
+  }, [msgs]);
+
+  const update = (id: number, patch: Partial<Extract<Msg, { role: "ai" }>>) =>
+    setMsgs((all) => all.map((m) => (m.id === id && m.role === "ai" ? { ...m, ...patch } : m)));
+
+  const run = (req: { prompt: string; product: Product; prefs: Prefs }, aiId: number) => {
+    const timers = [1500, 6000, 30000].map((t, i) => setTimeout(() => update(aiId, { step: i + 1 }), t));
+    api.createDesign(req.prompt, req.product, req.prefs)
+      .then((design) => (haptic("success"), update(aiId, { status: "done", design, step: CHAT_STEPS.length })))
+      .catch((e) => (haptic("error"), update(aiId, { status: "error", error: e.message })))
+      .finally(() => timers.forEach(clearTimeout));
   };
+
+  const send = () => {
+    const text = prompt.trim();
+    if (text.length < 3) return toast("Write your idea first");
+    if (busy) return toast("Still drawing the last one");
+    haptic();
+    // a follow-up refines the last design; the first message starts a new one
+    const req = lastDesign
+      ? { prompt: `${lastDesign.prompt}. Change: ${text}`, product: lastDesign.product, prefs }
+      : { prompt: text, product, prefs };
+    const user: Msg = { id: msgId++, role: "user", text };
+    const ai: Msg = { id: msgId++, role: "ai", status: "working", step: 0, request: req };
+    setMsgs((all) => [...all, user, ai]);
+    setPrompt("");
+    run(req, ai.id);
+  };
+  const retry = (m: Extract<Msg, { role: "ai" }>) => {
+    update(m.id, { status: "working", step: 0, error: undefined });
+    run(m.request, m.id);
+  };
+
   const colourName = BLANK_COLOURS.find((c) => c.hex === prefs.color)?.name;
   return (
     <div className="screen" style={{ minHeight: "100%", display: "flex", flexDirection: "column", paddingBottom: "calc(var(--bottom) + 170px)" }}>
-      <div className="row" style={{ justifyContent: "center", position: "relative" }}>
-        <button className="search" style={{ flex: "none", fontWeight: 600, padding: "0 14px 0 8px", cursor: "pointer" }} aria-expanded={open} onClick={() => setOpen(!open)}>
-          <Badge kind={product} />Design a {product === "hoodie" ? "hoodie" : "T-shirt"}<Icon name="down" size={16} stroke={2} />
+      <div className="row chat-head" style={{ justifyContent: "center" }}>
+        <button className="search" style={{ flex: "none", fontWeight: 600, padding: "0 14px 0 8px", cursor: "pointer" }} aria-expanded={open} onClick={() => !chatting && setOpen(!open)}>
+          <Badge kind={lastDesign?.product ?? product} />{chatting ? "Studio" : `Design a ${product === "hoodie" ? "hoodie" : "T-shirt"}`}{!chatting && <Icon name="down" size={16} stroke={2} />}
         </button>
-        <button className="circle" style={{ position: "absolute", right: 0 }} aria-label="Close" onClick={nav.back}><Icon name="close" size={20} /></button>
+        <button className="circle" style={{ position: "absolute", right: 12 }} aria-label="Close" onClick={nav.back}><Icon name="close" size={20} /></button>
         {open && (
-          <div className="card drop" style={{ position: "absolute", top: 56, zIndex: 5, width: 280, padding: 8, boxShadow: "0 20px 50px rgba(0,0,0,.16)" }}>
+          <div className="card drop" style={{ position: "absolute", top: "calc(var(--top) + 64px)", zIndex: 5, width: 280, padding: 8, boxShadow: "0 20px 50px rgba(0,0,0,.16)" }}>
             {(["tee", "hoodie"] as Product[]).map((p) => (
               <button key={p} className="row" style={{ width: "100%", minHeight: 48, padding: "0 12px", border: "none", background: "none", cursor: "pointer", fontSize: 16, color: "var(--ink)" }} onClick={() => (setProduct(p), setOpen(false))}>
                 <span style={{ width: 18 }}>{product === p && <Icon name="check" size={18} stroke={2.2} />}</span>
@@ -560,29 +605,42 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
           </div>
         )}
       </div>
-      <div className="col create-hero" style={{ alignItems: "center", textAlign: "center", gap: 10, marginTop: 56 }}>
-        <span aria-hidden="true" className="logo" style={{ width: 112, height: 112, borderRadius: 32, background: "var(--soft)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 88, color: "color-mix(in srgb, var(--ink) 18%, transparent)" }}>f</span>
-        <h1 style={{ margin: "12px 0 0", fontSize: 24, fontWeight: 600, letterSpacing: -0.4, color: "var(--text2)" }}>Turn your ideas into clothes</h1>
-        <p className="muted" style={{ margin: 0, fontSize: 15 }}>Printed in Tashkent, at your door tomorrow</p>
-      </div>
-      <div className="col hide-with-kb" style={{ gap: 8, alignItems: "flex-start", marginTop: "auto", paddingTop: 24 }}>
-        <span className="small muted" style={{ paddingLeft: 4 }}>Try</span>
-        {IDEAS.map((x) => (
-          <button key={x} className="pill" style={{ height: 40, fontSize: 14, maxWidth: "100%" }} onClick={() => (setPrompt(x), ref.current?.focus())}>{x}</button>
-        ))}
-      </div>
+
+      {!chatting && (
+        <>
+          <div className="col create-hero" style={{ alignItems: "center", textAlign: "center", gap: 10, marginTop: 56 }}>
+            <span aria-hidden="true" className="logo" style={{ width: 112, height: 112, borderRadius: 32, background: "var(--soft)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 88, color: "color-mix(in srgb, var(--ink) 18%, transparent)" }}>f</span>
+            <h1 style={{ margin: "12px 0 0", fontSize: 24, fontWeight: 600, letterSpacing: -0.4, color: "var(--text2)" }}>Turn your ideas into clothes</h1>
+            <p className="muted" style={{ margin: 0, fontSize: 15 }}>Printed in Tashkent, at your door tomorrow</p>
+          </div>
+          <div className="col hide-with-kb" style={{ gap: 8, alignItems: "flex-start", marginTop: "auto", paddingTop: 24 }}>
+            <span className="small muted" style={{ paddingLeft: 4 }}>Try</span>
+            {IDEAS.map((x) => (
+              <button key={x} className="pill" style={{ height: 40, fontSize: 14, maxWidth: "100%" }} onClick={() => (setPrompt(x), ref.current?.focus())}>{x}</button>
+            ))}
+          </div>
+        </>
+      )}
+
+      {chatting && (
+        <div className="col" style={{ gap: 18, marginTop: 20 }} role="log" aria-live="polite">
+          {msgs.map((m) => (m.role === "user" ? <p key={m.id} className="bubble msg-in">{m.text}</p> : <AiReply key={m.id} m={m} nav={nav} onRetry={() => retry(m)} />))}
+          <div ref={end} />
+        </div>
+      )}
+
       <div className="card composer" style={{ borderRadius: 28, padding: "16px 12px 12px 18px", boxShadow: "0 10px 30px rgba(0,0,0,.12)" }}>
-        <label htmlFor="prompt" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Describe your design</label>
-        <textarea id="prompt" ref={ref} rows={2} value={prompt} maxLength={400} enterKeyHint="send"
-          onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), submit())}
-          onChange={(e) => setPrompt(e.target.value)} placeholder="Describe your design" style={{ width: "100%", border: "none", resize: "none", lineHeight: 1.35, background: "transparent", padding: 0, outline: "none", color: "var(--ink)" }} />
+        <label htmlFor="prompt" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{chatting ? "Ask for a change" : "Describe your design"}</label>
+        <textarea id="prompt" ref={ref} rows={chatting ? 1 : 2} value={prompt} maxLength={400} enterKeyHint="send"
+          onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), send())}
+          onChange={(e) => setPrompt(e.target.value)} placeholder={chatting ? "Ask for a change, e.g. smaller tiles" : "Describe your design"} style={{ width: "100%", border: "none", resize: "none", lineHeight: 1.35, background: "transparent", padding: 0, outline: "none", color: "var(--ink)" }} />
         <div className="row" style={{ marginTop: 10, gap: 6 }}>
           <button className="pill" style={{ height: 36 }} aria-label="Design options" onClick={() => (ref.current?.blur(), setOptions(true))}>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
             {colourName || prefs.placement ? [colourName, prefs.placement && PLACEMENTS.find((p) => p.key === prefs.placement)?.label].filter(Boolean).join(" · ") : "Options"}
           </button>
-          <span className="small muted grow" style={{ textAlign: "right", paddingRight: 4 }}>3 designs</span>
-          <button className="circle" style={{ background: "var(--ink)", color: "var(--on-ink)", border: "none", boxShadow: "none", width: 44, height: 44 }} aria-label="Generate designs" onClick={submit}>
+          <span className="small muted grow" style={{ textAlign: "right", paddingRight: 4 }}>{busy ? "Drawing…" : "3 designs"}</span>
+          <button className="circle" style={{ background: "var(--ink)", color: "var(--on-ink)", border: "none", boxShadow: "none", width: 44, height: 44, opacity: busy ? 0.5 : 1 }} aria-label="Send" onClick={send}>
             <Icon name="up" size={20} stroke={2.2} />
           </button>
         </div>
@@ -609,6 +667,69 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
         </div>
         <button className="btn" onClick={() => setOptions(false)}>Done</button>
       </Sheet>
+    </div>
+  );
+}
+
+// One reply from Forma: steps while drawing, then the three designs.
+function AiReply({ m, nav, onRetry }: { m: Extract<Msg, { role: "ai" }>; nav: Nav; onRetry: () => void }) {
+  const [sel, setSel] = useState<Variant["key"]>("A");
+  const head = (
+    <div className="row" style={{ gap: 8 }}>
+      <span aria-hidden="true" className="logo" style={{ width: 28, height: 28, borderRadius: 9, background: "var(--ink)", color: "var(--on-ink)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20 }}>f</span>
+      <span style={{ fontWeight: 600, fontSize: 14 }}>Forma</span>
+    </div>
+  );
+  if (m.status === "working") {
+    return (
+      <div className="col msg-in" style={{ gap: 10 }}>
+        {head}
+        <ol className="col" style={{ listStyle: "none", margin: 0, padding: 0, gap: 8 }}>
+          {CHAT_STEPS.slice(0, m.step + 1).map((s, i) => (
+            <li key={s} className="row msg-in" style={{ gap: 10, fontSize: 14, color: i < m.step ? "var(--muted)" : "var(--ink)", fontWeight: i === m.step ? 600 : 400 }}>
+              {i < m.step ? <Icon name="check" size={16} stroke={2.4} /> : <span className="pulse" style={{ width: 16, height: 16, borderRadius: 999, background: "var(--blue)" }} />}
+              {s}{i === m.step ? "…" : ""}
+            </li>
+          ))}
+        </ol>
+        <div className="row" style={{ gap: 8 }}>{[0, 1, 2].map((i) => <div key={i} className="shimmer grow" style={{ height: 120, borderRadius: 18, animationDelay: `${i * 150}ms` }} />)}</div>
+      </div>
+    );
+  }
+  if (m.status === "error" || !m.design) {
+    return (
+      <div className="col msg-in" style={{ gap: 10 }}>
+        {head}
+        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{m.error ?? "Something went wrong."}</p>
+        <button className="pill" style={{ alignSelf: "flex-start", height: 40, fontWeight: 600 }} onClick={onRetry}>Try again</button>
+      </div>
+    );
+  }
+  const d = m.design;
+  const v = d.variants.find((x) => x.key === sel) ?? d.variants[0];
+  return (
+    <div className="col msg-in" style={{ gap: 10 }}>
+      {head}
+      <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>Here are three takes. {v.description}</p>
+      <div className="chips">
+        <span className="pill" style={{ cursor: "default" }}>{d.brief.palette}</span>
+        <span className="pill" style={{ cursor: "default" }}><Icon name="spark" size={15} stroke={2} />{d.brief.motif}</span>
+        <span className="pill" style={{ cursor: "default" }}>{d.brief.print}</span>
+      </div>
+      <div className="swap" key={v.key} style={{ position: "relative", height: 260, borderRadius: 24, background: bgFor(v.garmentColor), display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div style={{ width: 210 }}><Mockup product={d.product} variant={v} /></div>
+        <span className="glasschip" style={{ position: "absolute", left: 12, bottom: 12 }}>{v.key} · {v.name}</span>
+        <button aria-label="View in 3D" onClick={() => nav.go({ name: "view3d", design: d, variant: v.key })} className="circle" style={{ position: "absolute", right: 10, bottom: 10, width: 40, height: 40, fontWeight: 700, fontSize: 12 }}>3D</button>
+      </div>
+      <div className="row" style={{ gap: 8 }}>
+        {d.variants.map((x) => (
+          <button key={x.key} onClick={() => (haptic(), setSel(x.key))} aria-pressed={x.key === sel} aria-label={`Version ${x.key}, ${x.name}`} className="grow col thumb" style={{ height: 96, borderRadius: 16, border: x.key === sel ? "3px solid var(--ink)" : "3px solid transparent", background: bgFor(x.garmentColor), alignItems: "center", justifyContent: "center", padding: "4px 12px", cursor: "pointer" }}>
+            <div style={{ width: 56 }}><Mockup product={d.product} variant={x} /></div>
+            <span style={{ fontSize: 11, fontWeight: 600, color: "var(--ink)" }}>{x.key}</span>
+          </button>
+        ))}
+      </div>
+      <button className="btn" style={{ alignSelf: "stretch" }} onClick={() => nav.go({ name: "make", design: d, variant: v.key })}>Use {v.key} · order it<Icon name="chev" size={16} stroke={2.2} /></button>
     </div>
   );
 }
