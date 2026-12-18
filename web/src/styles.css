@@ -69,3 +69,4 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 .sheet { position: fixed; left: 8px; right: 8px; bottom: 8px; max-width: 504px; margin: 0 auto; background: #fff; border-radius: 32px; padding: 14px 20px calc(var(--bottom) + 14px); display: flex; flex-direction: column; gap: 14px; z-index: 41; box-shadow: 0 -10px 40px rgba(0,0,0,.15); }
 .scrim { position: fixed; inset: 0; background: rgba(14,15,16,.38); z-index: 40; border: none; }
 .error { background: #fdecea; color: #8a1c12; border-radius: 16px; padding: 12px 14px; font-size: 14px; }
+.linkbtn { align-self: center; min-height: 44px; border: none; background: none; color: var(--muted); font-size: 14px; font-weight: 500; cursor: pointer; }

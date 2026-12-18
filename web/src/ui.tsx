@@ -118,6 +118,8 @@ export function Mockup({ product, variant, label }: { product: Product; variant:
 
 export const bgFor = (hex: string) => {
   const n = parseInt(hex.slice(1), 16);
+  // light blanks (white, cream) need a darker card so the garment stays visible
+  if (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 200) return "#E6E3DC";
   const mix = (c: number) => Math.round(c + (243 - c) * 0.78);
   return `rgb(${mix(n >> 16)}, ${mix((n >> 8) & 255)}, ${mix(n & 255)})`;
 };

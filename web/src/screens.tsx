@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api, fmt, type OrderWithDesign } from "./api";
 import { tg, haptic, shareLink } from "./tg";
 import { Icon, Badge, Mockup, bgFor } from "./ui";
@@ -95,12 +95,63 @@ function Skeleton() {
   );
 }
 
-function Empty({ title, text, cta, onCta }: { art?: string; title: string; text: string; cta: string; onCta: () => void }) {
+function Empty({ title, text, cta, onCta, children }: { art?: string; title: string; text: string; cta: string; onCta: () => void; children?: React.ReactNode }) {
   return (
-    <div className="col rise" style={{ gap: 8, padding: "32px 6px 0" }}>
-      <h1 className="h1" style={{ fontSize: 30, letterSpacing: -1 }}>{title}</h1>
-      <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{text}</p>
-      <button className="btn" style={{ marginTop: 14, height: 52, alignSelf: "flex-start", fontSize: 15 }} onClick={onCta}>{cta}</button>
+    <div className="col rise" style={{ padding: "32px 0 0" }}>
+      <div className="col" style={{ gap: 8, padding: "0 6px" }}>
+        <h1 className="h1" style={{ fontSize: 30, letterSpacing: -1 }}>{title}</h1>
+        <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{text}</p>
+      </div>
+      {children}
+      <button className="btn" style={{ marginTop: 20, marginLeft: 6, height: 52, alignSelf: "flex-start", fontSize: 15 }} onClick={onCta}>{cta}</button>
+    </div>
+  );
+}
+
+const STAR = (c: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"><defs><pattern id="p" width="60" height="60" patternUnits="userSpaceOnUse"><rect x="15" y="15" width="30" height="30" fill="${c}"/><rect x="15" y="15" width="30" height="30" fill="${c}" transform="rotate(45 30 30)"/></pattern></defs><rect x="90" y="90" width="420" height="420" rx="30" fill="url(#p)"/></svg>`;
+const IKAT = (c: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"><path d="M300 60 L500 300 L300 540 L100 300 Z" fill="none" stroke="${c}" stroke-width="40"/><path d="M300 200 L385 300 L300 400 L215 300 Z" fill="${c}"/></svg>`;
+const NAME = (c: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"><text x="300" y="330" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="800" font-size="150" letter-spacing="8" fill="${c}">NOMAD</text></svg>`;
+const STARTERS: { prompt: string; product: Product; v: Variant }[] = [
+  { prompt: "Hoodie with Andalusian star tiles on the chest, sage and cream", product: "hoodie", v: { key: "A", name: "Zellige", description: "", garmentColor: "#7E9A84", inkColors: [], svg: STAR("#EFE8D6") } },
+  { prompt: "White tee with a red ikat diamond on the chest", product: "tee", v: { key: "A", name: "Ikat", description: "", garmentColor: "#F5F5F2", inkColors: [], svg: IKAT("#C2372B") } },
+  { prompt: "Black team hoodie with our name in bold", product: "hoodie", v: { key: "A", name: "Team", description: "", garmentColor: "#1C1D1F", inkColors: [], svg: NAME("#F4F4F2") } },
+];
+
+function Starters({ nav }: { nav: Nav }) {
+  return (
+    <div className="col" style={{ gap: 8, marginTop: 24 }}>
+      {STARTERS.map((st) => (
+        <button key={st.prompt} className="card row" style={{ gap: 14, padding: "10px 14px 10px 10px", borderRadius: 20, textAlign: "left", cursor: "pointer", width: "100%" }} onClick={() => nav.go({ name: "create", prompt: st.prompt, product: st.product })}>
+          <span style={{ width: 64, height: 64, flex: "none", borderRadius: 14, background: bgFor(st.v.garmentColor), display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <span style={{ width: 52 }}><Mockup product={st.product} variant={st.v} /></span>
+          </span>
+          <span className="grow" style={{ fontSize: 15, lineHeight: 1.35 }}>{st.prompt}</span>
+          <span style={{ color: "#9a9da1" }}><Icon name="chev" size={18} stroke={2} /></span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const HOW = [
+  ["Paid", "Click or Payme, inside Telegram"],
+  ["Sent to the print shop", "Straight after you pay"],
+  ["Printing", "Same day, in Tashkent"],
+  ["Delivered", "The next day, to your door"],
+];
+function HowOrdersMove() {
+  return (
+    <div className="col" style={{ gap: 14, margin: "28px 6px 0" }}>
+      <span className="label">How an order moves</span>
+      <ol className="col" style={{ listStyle: "none", margin: 0, padding: 0, gap: 14 }}>
+        {HOW.map(([t, d], i) => (
+          <li key={t} className="row" style={{ position: "relative", gap: 14, alignItems: "flex-start" }}>
+            {i < HOW.length - 1 && <span aria-hidden="true" style={{ position: "absolute", left: 7, top: 22, bottom: -14, width: 2, background: "var(--line)" }} />}
+            <span aria-hidden="true" style={{ width: 16, height: 16, marginTop: 3, flex: "none", borderRadius: 999, border: "2px solid #c9cbc5", background: "var(--bg)" }} />
+            <div className="col"><span style={{ fontSize: 15, fontWeight: 500 }}>{t}</span><span className="small muted">{d}</span></div>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
@@ -131,7 +182,7 @@ export function Feed({ nav }: { nav: Nav }) {
       {error && <div className="error">{error} <button className="pill" onClick={reload}>Retry</button></div>}
       {!data && !error && <Skeleton />}
       {data && items.length === 0 && (
-        <Empty art="spark" title="Be the first." text="Nothing here yet. Describe a T-shirt or hoodie and Forma draws three versions." cta="Design something" onCta={() => nav.go({ name: "create" })} />
+        <Empty title="Be the first." text="Pick an idea to start from, or describe your own." cta="Describe your own" onCta={() => nav.go({ name: "create" })}><Starters nav={nav} /></Empty>
       )}
       {data && items.length > 0 && <Masonry items={items} onOpen={(d) => nav.go({ name: "detail", design: d })} />}
       <BottomNav nav={nav} active="home" />
@@ -330,7 +381,32 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
   const [address, setAddress] = useState(localStorage.getItem("forma.address") ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [demoOrder, setDemoOrder] = useState<string | null>(null);
+  const [demoOrder, setDemoOrder] = useState<{ id: string; amount: number } | null>(null);
+  const [waiting, setWaiting] = useState<{ id: string; link: string; amount: number } | null>(null);
+
+  // While Telegram reports the payment as pending, check the order until the payment lands.
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setInterval(async () => {
+      const o = await api.order(waiting.id).catch(() => null);
+      if (o && o.status !== "awaiting_payment" && o.status !== "cancelled") {
+        clearInterval(t);
+        haptic("success");
+        nav.root({ name: "order", id: waiting.id });
+      }
+    }, 3000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting]);
+
+  function openInvoice(link: string, id: string, amount: number) {
+    tg?.openInvoice?.(link, (status) => {
+      setBusy(false);
+      if (status === "paid") (haptic("success"), nav.root({ name: "order", id }));
+      else if (status === "pending") setWaiting({ id, link, amount });
+      else if (status === "failed") setError("The payment didn't go through. Please try again.");
+    });
+  }
 
   async function pay() {
     setError(null);
@@ -341,14 +417,10 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
     try {
       const { order, invoiceLink } = await api.createOrder({ designId: design.id, variant: v.key, size, qty, phone: phone.trim(), address: address.trim() });
       if (invoiceLink && tg?.openInvoice) {
-        tg.openInvoice(invoiceLink, (status) => {
-          setBusy(false);
-          if (status === "paid") (haptic("success"), nav.root({ name: "order", id: order.id }));
-          else if (status === "failed") setError("The payment didn't go through. Please try again.");
-        });
+        openInvoice(invoiceLink, order.id, order.amount);
       } else {
         setBusy(false);
-        setDemoOrder(order.id);
+        setDemoOrder({ id: order.id, amount: order.amount });
       }
     } catch (e) {
       setBusy(false);
@@ -358,9 +430,9 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
   async function demoPay() {
     if (!demoOrder) return;
     setBusy(true);
-    await api.demoPay(demoOrder).catch(() => null);
+    await api.demoPay(demoOrder.id).catch(() => null);
     haptic("success");
-    nav.root({ name: "order", id: demoOrder });
+    nav.root({ name: "order", id: demoOrder.id });
   }
 
   return (
@@ -424,18 +496,40 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
           <button className="btn" style={{ width: "100%" }} disabled={busy || !price} onClick={pay}>{busy ? "Opening payment…" : `Pay ${price ? fmt(price * qty) : ""} so'm`}</button>
         </div>
       </div>
+      {waiting && (
+        <PaySheet waiting label={`Order ${waiting.id} · Click or Payme`} title="Waiting for your payment" amount={waiting.amount} text="Confirm it in the payment app. This page moves on by itself once the payment arrives." onClose={() => setWaiting(null)}>
+          <button className="btn" onClick={() => openInvoice(waiting.link, waiting.id, waiting.amount)}>Open payment again</button>
+          <button className="linkbtn" onClick={() => setWaiting(null)}>Cancel</button>
+        </PaySheet>
+      )}
       {demoOrder && (
-        <>
-          <button className="scrim" aria-label="Close" onClick={() => setDemoOrder(null)} />
-          <div className="sheet" role="dialog" aria-label="Demo payment">
-            <h2 className="h1" style={{ fontSize: 22 }}>Test payment</h2>
-            <p className="muted" style={{ margin: 0, lineHeight: 1.45 }}>Card payments aren't switched on yet, so this marks order {demoOrder} as paid without charging anything. The order still goes to the print shop.</p>
-            <button className="btn" disabled={busy} onClick={demoPay}>Confirm test payment</button>
-            <button className="btn light" onClick={() => setDemoOrder(null)}>Cancel</button>
-          </div>
-        </>
+        <PaySheet label={`Order ${demoOrder.id} · test`} title="Test payment" amount={demoOrder.amount} text="Card payments aren't switched on yet. This marks the order as paid without charging anything, and it still goes to the print shop." onClose={() => setDemoOrder(null)}>
+          <button className="btn" disabled={busy} onClick={demoPay}>Confirm test payment</button>
+          <button className="linkbtn" onClick={() => setDemoOrder(null)}>Cancel</button>
+        </PaySheet>
       )}
     </div>
+  );
+}
+
+function PaySheet({ label, title, amount, text, onClose, children, waiting = false }: { label: string; title: string; amount: number; text: string; onClose: () => void; children: React.ReactNode; waiting?: boolean }) {
+  return (
+    <>
+      <button className="scrim" aria-label="Close" onClick={onClose} />
+      <div className="sheet" role="dialog" aria-label={title} style={{ gap: 6 }}>
+        <span aria-hidden="true" style={{ alignSelf: "center", width: 40, height: 5, borderRadius: 999, background: "#e0e0dc", marginBottom: 14 }} />
+        <span className="label">{label}</span>
+        <h2 className="h1" style={{ fontSize: 24, letterSpacing: -0.6 }}>{title}</h2>
+        <span style={{ fontSize: 36, fontWeight: 700, letterSpacing: -1.2, marginTop: 10 }}>{fmt(amount)} <span style={{ fontSize: 16, fontWeight: 600, color: "var(--muted)", letterSpacing: 0 }}>so'm</span></span>
+        {waiting ? (
+          <div role="progressbar" aria-label="Waiting for the payment" style={{ height: 4, borderRadius: 999, overflow: "hidden", margin: "14px 0 10px" }}>
+            <div className="shimmer" style={{ height: "100%", background: "linear-gradient(90deg, #e8edff 30%, #2f5bff 50%, #e8edff 70%)", backgroundSize: "200% 100%" }} />
+          </div>
+        ) : <span style={{ height: 14 }} />}
+        <p className="muted" style={{ margin: "0 0 14px", fontSize: 14, lineHeight: 1.45 }}>{text}</p>
+        {children}
+      </div>
+    </>
   );
 }
 
@@ -512,10 +606,10 @@ export function Mine({ nav, tab: t0 = "designs" }: { nav: Nav; tab?: "designs" |
         ))}
       </div>
       {tab === "designs" && (!designs.data ? <Skeleton /> : designs.data.length === 0
-        ? <Empty art="spark" title="Nothing here yet." text="Describe a T-shirt or hoodie and Forma draws three versions in under a minute." cta="Describe your first design" onCta={() => nav.go({ name: "create" })} />
+        ? <Empty title="Nothing here yet." text="Pick an idea to start from, or describe your own." cta="Describe your own" onCta={() => nav.go({ name: "create" })}><Starters nav={nav} /></Empty>
         : <Masonry items={designs.data} onOpen={(d) => nav.go({ name: "takes", design: d })} />)}
       {tab === "orders" && (!orders.data ? <div className="shimmer" style={{ height: 120, borderRadius: 22 }} /> : orders.data.length === 0
-        ? <Empty art="box" title="No orders yet." text="When you order something, you can follow it here from the print shop to your door." cta="Browse designs" onCta={() => nav.root({ name: "feed" })} />
+        ? <Empty title="No orders yet." text="When you order something, you can follow it here." cta="Browse designs" onCta={() => nav.root({ name: "feed" })}><HowOrdersMove /></Empty>
         : <div className="col" style={{ gap: 10 }}>{orders.data.map((o) => <OrderRow key={o.id} o={o} onOpen={() => nav.go({ name: "order", id: o.id })} />)}</div>)}
       <BottomNav nav={nav} active="mine" />
     </div>
