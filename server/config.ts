@@ -5,6 +5,8 @@ export const config = {
     process.env.WEBAPP_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : ""),
   providerToken: process.env.PAYMENT_PROVIDER_TOKEN ?? "",
   shopChatId: process.env.SHOP_CHAT_ID ?? "",
+  // Telegram user ids (comma separated) who can open the admin panel. Send /id to the bot to get yours.
+  adminIds: (process.env.ADMIN_IDS ?? "").split(",").map((s) => Number(s.trim())).filter(Boolean),
   dataDir: process.env.DATA_DIR ?? "./data",
   port: Number(process.env.PORT ?? 3000),
   isProd: process.env.NODE_ENV === "production",

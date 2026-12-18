@@ -111,6 +111,11 @@ export function setupBot() {
     await ctx.reply(TEXT[l].start, { reply_markup: openButton(TEXT[l].design) });
   });
 
+  // Tells anyone their Telegram id, so the owner can put theirs in ADMIN_IDS.
+  bot.command("id", async (ctx) => {
+    if (ctx.from) await ctx.reply(`Your Telegram id: ${ctx.from.id}`);
+  });
+
   bot.command("stats", async (ctx) => {
     if (String(ctx.chat.id) !== config.shopChatId) return;
     const s = store.stats();

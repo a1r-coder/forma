@@ -3,10 +3,20 @@ import path from "node:path";
 import { config } from "./config.ts";
 import type { Design, Order } from "../shared/types.ts";
 
+export interface User {
+  id: number;
+  name: string;
+  username?: string;
+  firstSeen: number;
+  lastSeen?: number;
+  opens?: number; // times the Mini App was opened
+  lang?: string;
+}
+
 interface Data {
   designs: Design[];
   orders: Order[];
-  users: Record<string, { id: number; name: string; username?: string; firstSeen: number; lang?: string }>;
+  users: Record<string, User>;
   seq: number;
 }
 
@@ -39,14 +49,75 @@ function save() {
 export const store = {
   touchUser(u: { id: number; first_name?: string; username?: string; language_code?: string }, lang?: string) {
     const l = lang ?? u.language_code;
+    const now = Date.now();
     const known = data.users[u.id];
     if (!known) {
-      data.users[u.id] = { id: u.id, name: u.first_name ?? "Friend", username: u.username, firstSeen: Date.now(), lang: l };
+      data.users[u.id] = { id: u.id, name: u.first_name ?? "Friend", username: u.username, firstSeen: now, lastSeen: now, opens: 0, lang: l };
       save();
-    } else if (l && known.lang !== l) {
-      known.lang = l;
-      save();
+      return true; // new user
     }
+    if (l) known.lang = l;
+    if (u.first_name) known.name = u.first_name;
+    if (u.username) known.username = u.username;
+    known.lastSeen = now;
+    save();
+    return false;
+  },
+  // Called once each time the Mini App opens inside Telegram.
+  opened(id: number) {
+    const u = data.users[id];
+    if (!u) return;
+    u.opens = (u.opens ?? 0) + 1;
+    save();
+  },
+  // Everything the admin panel shows, worked out from the saved data.
+  adminStats() {
+    const DAY = 86400000;
+    const now = Date.now();
+    const users = Object.values(data.users);
+    const paid = data.orders.filter((o) => o.status !== "awaiting_payment" && o.status !== "cancelled");
+    const revenue = paid.reduce((s, o) => s + o.amount, 0);
+    // Days are counted in Tashkent time, as "2026-12-18".
+    const dayOf = (t: number) => new Date(t).toLocaleDateString("en-CA", { timeZone: "Asia/Tashkent" });
+    const daily = Array.from({ length: 14 }, (_, i) => {
+      const day = dayOf(now - (13 - i) * DAY);
+      const inDay = (t: number) => dayOf(t) === day;
+      const dayPaid = paid.filter((o) => inDay(o.history.find((h) => h.status === "paid")?.at ?? o.createdAt));
+      return {
+        day,
+        users: users.filter((u) => inDay(u.firstSeen)).length,
+        designs: data.designs.filter((d) => inDay(d.createdAt)).length,
+        orders: dayPaid.length,
+        revenue: dayPaid.reduce((s, o) => s + o.amount, 0),
+      };
+    });
+    const count = <T,>(xs: T[], key: (x: T) => string) => xs.reduce<Record<string, number>>((m, x) => ((m[key(x)] = (m[key(x)] ?? 0) + 1), m), {});
+    const designers = new Set(data.designs.map((d) => d.userId));
+    const buyers = new Set(paid.map((o) => o.userId));
+    const names = (id: number) => data.users[id]?.username ? `@${data.users[id].username}` : data.users[id]?.name ?? "—";
+    return {
+      totals: {
+        users: users.length,
+        newUsers7d: users.filter((u) => u.firstSeen > now - 7 * DAY).length,
+        active24h: users.filter((u) => (u.lastSeen ?? u.firstSeen) > now - DAY).length,
+        active7d: users.filter((u) => (u.lastSeen ?? u.firstSeen) > now - 7 * DAY).length,
+        opens: users.reduce((s, u) => s + (u.opens ?? 0), 0),
+        designs: data.designs.length,
+        designs24h: data.designs.filter((d) => d.createdAt > now - DAY).length,
+        orders: data.orders.length,
+        paidOrders: paid.length,
+        revenue,
+        avgOrder: paid.length ? Math.round(revenue / paid.length) : 0,
+      },
+      funnel: { users: users.length, designers: designers.size, buyers: buyers.size },
+      daily,
+      byStatus: count(data.orders, (o) => o.status),
+      byProduct: count(paid, (o) => o.product),
+      langs: count(users, (u) => (u.lang ?? "?").slice(0, 2)),
+      recentUsers: [...users].sort((a, b) => b.firstSeen - a.firstSeen).slice(0, 8).map((u) => ({ id: u.id, name: u.name, username: u.username, lang: u.lang, firstSeen: u.firstSeen, lastSeen: u.lastSeen, opens: u.opens ?? 0 })),
+      recentDesigns: data.designs.slice(0, 8).map((d) => ({ id: d.id, prompt: d.prompt, product: d.product, by: names(d.userId), createdAt: d.createdAt })),
+      recentOrders: data.orders.slice(0, 8).map((o) => ({ id: o.id, status: o.status, amount: o.amount, product: o.product, size: o.size, qty: o.qty, by: names(o.userId), createdAt: o.createdAt })),
+    };
   },
   userLang(id: number) {
     return data.users[id]?.lang;

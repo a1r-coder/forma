@@ -2,6 +2,8 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "
 import { tg, haptic } from "./tg";
 import { Toaster } from "./overlay";
 import { t } from "./i18n";
+import { api } from "./api";
+import { Admin } from "./admin";
 import { Feed, Create, Generating, Takes, Make, OrderView, Mine, Detail, Search, View3D, type Route, type Nav } from "./screens";
 
 function initialRoute(): Route {
@@ -57,6 +59,12 @@ export default function App() {
   leavingRef.current = leaving;
   const dragRef = useRef(drag);
   dragRef.current = drag;
+
+  // Register the Telegram user with the server as soon as the app opens.
+  // Outside Telegram (a plain browser) there is no one to register.
+  useEffect(() => {
+    if (tg || import.meta.env.DEV) api.hello().catch(() => undefined);
+  }, []);
 
   const [splash, setSplash] = useState<"on" | "out" | "off">("on");
   useEffect(() => {
@@ -282,6 +290,7 @@ function screen(route: Route, nav: Nav) {
     case "mine": return <Mine nav={nav} tab={route.tab} />;
     case "detail": return <Detail nav={nav} design={route.design} />;
     case "search": return <Search nav={nav} />;
+    case "admin": return <Admin nav={nav} />;
     case "view3d": return <View3D nav={nav} design={route.design} variant={route.variant} />;
   }
 }

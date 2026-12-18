@@ -37,8 +37,22 @@ api.get("/search", (req, res) => {
 
 api.use(requireUser);
 
+const isAdmin = (id: number) => config.adminIds.includes(id) || (!config.isProd && id === 1);
+
 api.get("/me", (req, res) => {
-  res.json({ user: req.user, prices: config.prices, demoPayments: demoPayments() });
+  res.json({ user: req.user, prices: config.prices, demoPayments: demoPayments(), admin: isAdmin(req.user!.id) });
+});
+
+// The Mini App calls this once when it opens: the Telegram user is registered
+// (requireUser already saved them) and the visit is counted.
+api.post("/hello", (req, res) => {
+  store.opened(req.user!.id);
+  res.json({ user: req.user, admin: isAdmin(req.user!.id) });
+});
+
+api.get("/admin/stats", (req, res) => {
+  if (!isAdmin(req.user!.id)) return res.status(403).json({ error: "Admins only." });
+  res.json(store.adminStats());
 });
 
 
