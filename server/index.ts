@@ -6,7 +6,7 @@ import { config, demoPayments } from "./config.ts";
 import { store } from "./store.ts";
 import { requireUser } from "./auth.ts";
 import { generateDesigns, DesignError } from "./ai.ts";
-import { setupBot, sendToShop, createInvoiceLink } from "./bot.ts";
+import { setupBot, sendToShop, createInvoiceLink, botUsername } from "./bot.ts";
 import { BASICS, READY, catalogDesign } from "./catalog.ts";
 import { SIZES, type Design, type Order } from "../shared/types.ts";
 
@@ -14,15 +14,13 @@ const app = express();
 app.use(express.json({ limit: "64kb" }));
 
 const api = express.Router();
-api.use(requireUser);
 
-api.get("/me", (req, res) => {
-  res.json({ user: req.user, prices: config.prices, demoPayments: demoPayments() });
-});
-
+// Public and read-only: anyone with the link can browse (judges, people opening it in a browser).
 api.get("/feed", (_req, res) => {
-  // community designs first, then Forma's ready-made ones
   res.json({ basics: BASICS, designs: [...store.feed().map(publicDesign), ...READY] });
+});
+api.get("/public/config", (_req, res) => {
+  res.json({ prices: config.prices, bot: botUsername() });
 });
 
 api.get("/search", (req, res) => {
@@ -36,6 +34,13 @@ api.get("/search", (req, res) => {
       .toLowerCase();
   res.json(pool.filter((d) => words.every((w) => hay(d).includes(w))).slice(0, 40));
 });
+
+api.use(requireUser);
+
+api.get("/me", (req, res) => {
+  res.json({ user: req.user, prices: config.prices, demoPayments: demoPayments() });
+});
+
 
 // simple per-user limit so one person can't burn the AI budget
 const recent = new Map<number, number[]>();

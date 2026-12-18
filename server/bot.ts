@@ -5,6 +5,8 @@ import { catalogDesign } from "./catalog.ts";
 import type { Order, OrderStatus } from "../shared/types.ts";
 
 export const bot = config.botToken ? new Bot(config.botToken) : null;
+let username = "";
+export const botUsername = () => username;
 
 const SHOP_NEXT: Partial<Record<OrderStatus, { status: OrderStatus; label: string }>> = {
   sent: { status: "printing", label: "Printing" },
@@ -113,7 +115,7 @@ export function setupBot() {
   });
 
   bot.catch((err) => console.error("bot error", err.message));
-  void bot.start({ onStart: (me) => console.log(`Bot @${me.username} is running`) });
+  void bot.start({ onStart: (me) => ((username = me.username ?? ""), console.log(`Bot @${me.username} is running`)) });
 }
 
 export async function createInvoiceLink(o: Order, title: string) {

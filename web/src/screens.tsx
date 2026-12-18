@@ -194,6 +194,30 @@ function Skeleton() {
   );
 }
 
+const NEEDS_TELEGRAM = "Open Forma from Telegram.";
+
+// A full error state in the same style as the empty states: what happened, what to do.
+function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const cfg = useLoad("public-config", api.publicConfig);
+  if (message === NEEDS_TELEGRAM) {
+    const bot = cfg.data?.bot;
+    return (
+      <div className="col rise" style={{ padding: "32px 6px 0", gap: 8 }}>
+        <h1 className="h1" style={{ fontSize: 28, letterSpacing: -1 }}>Open Forma in Telegram.</h1>
+        <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>Designing and ordering happen inside Telegram, so we know who you are and where to deliver.</p>
+        {bot && <a className="btn" href={`https://t.me/${bot}`} style={{ marginTop: 14, height: 52, alignSelf: "flex-start", fontSize: 15 }}>Open in Telegram</a>}
+      </div>
+    );
+  }
+  return (
+    <div className="col rise" style={{ padding: "32px 6px 0", gap: 8 }}>
+      <h1 className="h1" style={{ fontSize: 28, letterSpacing: -1 }}>Couldn't load this.</h1>
+      <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{message === "Something went wrong. Please try again." ? "Check your connection and try again." : message}</p>
+      <button className="btn" style={{ marginTop: 14, height: 52, alignSelf: "flex-start", fontSize: 15 }} onClick={onRetry}>Try again</button>
+    </div>
+  );
+}
+
 function Empty({ title, text, cta, onCta, children }: { art?: string; title: string; text: string; cta: string; onCta: () => void; children?: React.ReactNode }) {
   return (
     <div className="col rise" style={{ padding: "32px 0 0" }}>
@@ -260,36 +284,60 @@ export function Feed({ nav }: { nav: Nav }) {
   const { data, error, reload, refresh } = useLoad("feed", api.feed);
   const [chip, setChip] = useState<"all" | Product>("all");
   const [menu, setMenu] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [q, setQ] = useState("");
+  const input = useRef<HTMLInputElement>(null);
   const items = useMemo(() => (data?.designs ?? []).filter((d) => chip === "all" || d.product === chip), [data, chip]);
   const basics = useMemo(() => (data?.basics ?? []).filter((d) => chip === "all" || d.product === chip), [data, chip]);
+  const cancel = () => {
+    setSearching(false);
+    setQ("");
+    input.current?.blur();
+  };
   return (
     <div className="screen">
-      <Pull onRefresh={refresh}>
+      {/* The search bar opens in place: side buttons slide away, the bar grows, the feed gives way to search. */}
       <div className="row">
-        <button className="circle" aria-label="Open menu" onClick={() => setMenu(true)}><Icon name="menu" /></button>
-        <button className="search" onClick={() => nav.go({ name: "search" })}>
-          <span className="logo search-f">f</span>
-          <span className="muted" style={{ fontSize: 15 }}>Search designs</span>
-        </button>
-        <button className="circle" aria-label="My designs" onClick={() => nav.root({ name: "mine" })}><Icon name="bookmark" size={20} /></button>
+        <div className={`collapse ${searching ? "gone" : ""}`}>
+          <button className="circle" aria-label="Open menu" tabIndex={searching ? -1 : 0} onClick={() => setMenu(true)}><Icon name="menu" /></button>
+        </div>
+        <label className={`search ${searching ? "active" : ""}`}>
+          <span className="logo search-f" aria-hidden="true">f</span>
+          <span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Search designs</span>
+          <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => setSearching(true)} placeholder="Search designs" enterKeyHint="search"
+            style={{ flex: 1, minWidth: 0, border: "none", background: "transparent", outline: "none", color: "var(--ink)", padding: 0 }} />
+        </label>
+        <div className={`collapse ${searching ? "gone" : ""}`}>
+          <button className="circle" aria-label="My designs" tabIndex={searching ? -1 : 0} onClick={() => nav.root({ name: "mine" })}><Icon name="bookmark" size={20} /></button>
+        </div>
+        <div className={`collapse ${searching ? "" : "gone"}`}>
+          <button className="circle" aria-label="Close search" tabIndex={searching ? 0 : -1} onClick={cancel}><Icon name="close" size={20} /></button>
+        </div>
       </div>
-      <div className="chips" style={{ margin: "14px -12px 12px" }}>
-        {(["all", "hoodie", "tee"] as const).map((c) => (
-          <button key={c} className={`pill ${chip === c ? "on" : ""}`} aria-pressed={chip === c} onClick={() => setChip(c)}>
-            {c === "all" ? "All" : c === "hoodie" ? "Hoodies" : "Tees"}
-          </button>
-        ))}
-      </div>
-      {error && <div className="error">{error} <button className="pill" onClick={reload}>Retry</button></div>}
-      {!data && !error && <Skeleton />}
-      {data && basics.length > 0 && <Basics items={basics} onOpen={(d) => nav.go({ name: "make", design: d, variant: "A" })} />}
-      {data && items.length > 0 && <h2 className="label" style={{ margin: "20px 4px 10px" }}>Ready to wear · tap to order or remix</h2>}
-      {data && items.length === 0 && (
-        <Empty title="Be the first." text="Pick an idea to start from, or describe your own." cta="Describe your own" onCta={() => nav.go({ name: "create" })}><Starters nav={nav} /></Empty>
+      {searching ? (
+        <div className="search-in"><SearchBody q={q} setQ={setQ} nav={nav} /></div>
+      ) : (
+        <div className="search-out">
+          <Pull onRefresh={refresh}>
+            <div className="chips" style={{ margin: "14px -12px 12px" }}>
+              {(["all", "hoodie", "tee"] as const).map((c) => (
+                <button key={c} className={`pill ${chip === c ? "on" : ""}`} aria-pressed={chip === c} onClick={() => setChip(c)}>
+                  {c === "all" ? "All" : c === "hoodie" ? "Hoodies" : "Tees"}
+                </button>
+              ))}
+            </div>
+            {error && <ErrorState message={error} onRetry={reload} />}
+            {!data && !error && <Skeleton />}
+            {data && basics.length > 0 && <Basics items={basics} onOpen={(d) => nav.go({ name: "make", design: d, variant: "A" })} />}
+            {data && items.length > 0 && <h2 className="label" style={{ margin: "20px 4px 10px" }}>Ready to wear · tap to order or remix</h2>}
+            {data && items.length === 0 && (
+              <Empty title="Be the first." text="Pick an idea to start from, or describe your own." cta="Describe your own" onCta={() => nav.go({ name: "create" })}><Starters nav={nav} /></Empty>
+            )}
+            {data && items.length > 0 && <Masonry items={items} onOpen={(d) => nav.go({ name: "detail", design: d })} />}
+          </Pull>
+        </div>
       )}
-      {data && items.length > 0 && <Masonry items={items} onOpen={(d) => nav.go({ name: "detail", design: d })} />}
-      </Pull>
-      <BottomNav nav={nav} active="home" />
+      <div className={`navwrap ${searching ? "hidden" : ""}`}><BottomNav nav={nav} active="home" /></div>
       {menu && <Menu nav={nav} onClose={() => setMenu(false)} />}
     </div>
   );
@@ -324,32 +372,22 @@ function Menu({ nav, onClose }: { nav: Nav; onClose: () => void }) {
 }
 
 /* ---------- Search ---------- */
-export function Search({ nav }: { nav: Nav }) {
-  const [q, setQ] = useState("");
+function SearchBody({ q, setQ, nav }: { q: string; setQ: (v: string) => void; nav: Nav }) {
   const [results, setResults] = useState<Design[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const term = q.trim();
   useEffect(() => {
-    const term = q.trim();
     if (!term) return setResults(null);
     setBusy(true);
     const t = setTimeout(() => {
       api.search(term).then(setResults).catch(() => setResults([])).finally(() => setBusy(false));
     }, 250);
     return () => clearTimeout(t);
-  }, [q]);
-  const term = q.trim();
+  }, [term]);
   return (
-    <div className="screen">
-      <div className="row">
-        <div className="search" style={{ border: "1.5px solid var(--ink)", cursor: "text" }}>
-          <span className="logo search-f" aria-hidden="true">f</span>
-          <label htmlFor="q" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Search designs</label>
-          <input id="q" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ikat, hoodie, mountains…" style={{ flex: 1, minWidth: 0, border: "none", background: "transparent", outline: "none", fontSize: 15 }} />
-        </div>
-        <button className="circle" aria-label="Close search" onClick={nav.back}><Icon name="close" size={20} /></button>
-      </div>
+    <>
       {!term && (
-        <div className="col" style={{ gap: 10, marginTop: 28 }}>
+        <div className="col stagger" style={{ gap: 10, marginTop: 28 }}>
           <span className="label" style={{ paddingLeft: 4 }}>Try</span>
           <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
             {["Hoodie", "Ikat", "Mountains", "Team", "Black", "Minimal"].map((x) => <button key={x} className="pill" style={{ height: 40, fontSize: 14 }} onClick={() => setQ(x)}>{x}</button>)}
@@ -375,6 +413,23 @@ export function Search({ nav }: { nav: Nav }) {
           </div>
         </div>
       )}
+    </>
+  );
+}
+
+export function Search({ nav }: { nav: Nav }) {
+  const [q, setQ] = useState("");
+  return (
+    <div className="screen">
+      <div className="row">
+        <label className="search active">
+          <span className="logo search-f" aria-hidden="true">f</span>
+          <span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Search designs</span>
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search designs" enterKeyHint="search" style={{ flex: 1, minWidth: 0, border: "none", background: "transparent", outline: "none", color: "var(--ink)", padding: 0 }} />
+        </label>
+        <button className="circle" aria-label="Close search" onClick={nav.back}><Icon name="close" size={20} /></button>
+      </div>
+      <SearchBody q={q} setQ={setQ} nav={nav} />
     </div>
   );
 }
@@ -791,10 +846,12 @@ export function Mine({ nav, tab: t0 = "designs" }: { nav: Nav; tab?: "designs" |
           <button key={x} aria-pressed={tab === x} onClick={() => setTab(x)} className="grow" style={{ height: 40, borderRadius: 999, border: "none", background: tab === x ? "var(--ink)" : "transparent", color: tab === x ? "#fff" : "var(--ink)", fontWeight: tab === x ? 600 : 500, cursor: "pointer" }}>{x === "designs" ? "Designs" : "Orders"}</button>
         ))}
       </div>
-      {tab === "designs" && (!designs.data ? <Skeleton /> : designs.data.length === 0
+      {tab === "designs" && designs.error && <ErrorState message={designs.error} onRetry={designs.reload} />}
+      {tab === "orders" && orders.error && <ErrorState message={orders.error} onRetry={orders.reload} />}
+      {tab === "designs" && !designs.error && (!designs.data ? <Skeleton /> : designs.data.length === 0
         ? <Empty title="Nothing here yet." text="Pick an idea to start from, or describe your own." cta="Describe your own" onCta={() => nav.go({ name: "create" })}><Starters nav={nav} /></Empty>
         : <Masonry items={designs.data} onOpen={(d) => nav.go({ name: "takes", design: d })} />)}
-      {tab === "orders" && (!orders.data ? <div className="shimmer" style={{ height: 120, borderRadius: 22 }} /> : orders.data.length === 0
+      {tab === "orders" && !orders.error && (!orders.data ? <div className="shimmer" style={{ height: 120, borderRadius: 22 }} /> : orders.data.length === 0
         ? <Empty title="No orders yet." text="When you order something, you can follow it here." cta="Browse designs" onCta={() => nav.root({ name: "feed" })}><HowOrdersMove /></Empty>
         : <div className="col stagger" style={{ gap: 10 }}>{orders.data.map((o) => <OrderRow key={o.id} o={o} onOpen={() => nav.go({ name: "order", id: o.id })} />)}</div>)}
       </Pull>
