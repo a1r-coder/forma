@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { api, fmt, type OrderWithDesign } from "./api";
 import { tg, haptic, shareLink } from "./tg";
 import { Icon, Badge, Mockup, bgFor, blankName, placementLabel } from "./ui";
-import { SIZES, STATUS_STEPS, type Design, type Product, type Size, type Variant } from "../../shared/types";
+import { SIZES, STATUS_STEPS, type Design, type Placement, type Product, type Size, type Variant } from "../../shared/types";
+import { Sheet, toast } from "./overlay";
 
 export type Route =
   | { name: "feed" }
   | { name: "create"; prompt?: string; product?: Product }
-  | { name: "generating"; prompt: string; product: Product }
+  | { name: "generating"; prompt: string; product: Product; prefs?: Prefs }
   | { name: "takes"; design: Design }
   | { name: "make"; design: Design; variant: Variant["key"] }
   | { name: "order"; id: string }
@@ -16,8 +18,15 @@ export type Route =
   | { name: "search" }
   | { name: "view3d"; design: Design; variant: Variant["key"] };
 
+export interface Prefs {
+  color?: string;
+  placement?: Placement;
+}
+
+export type Rect = { top: number; left: number; width: number; height: number };
 export interface Nav {
-  go(r: Route): void;
+  present(r: Route): void; // opens from the bottom, like a modal
+  go(r: Route, from?: Rect): void; // from: a card to zoom out of
   replace(r: Route): void;
   back(): void;
   root(r: Route): void;
@@ -109,7 +118,7 @@ function Pull({ onRefresh, children }: { onRefresh: () => Promise<unknown>; chil
 /* ---------- bottom nav ---------- */
 // Remembered across screens, so the highlight can slide from the tab you came from.
 let lastTab: "home" | "mine" = "home";
-export function BottomNav({ nav, active }: { nav: Nav; active: "home" | "mine" }) {
+export function BottomNav({ nav, active, compact = false }: { nav: Nav; active: "home" | "mine"; compact?: boolean }) {
   const [at, setAt] = useState(lastTab);
   useEffect(() => {
     const r = requestAnimationFrame(() => setAt(active));
@@ -122,40 +131,45 @@ export function BottomNav({ nav, active }: { nav: Nav; active: "home" | "mine" }
   ];
   return (
     <>
-      <nav className="nav" aria-label="Main">
-        <span className="nav-pill" aria-hidden="true" style={{ transform: `translateX(${tabs.findIndex((t) => t.key === at) * 96}px)` }} />
+      <nav className={`nav ${compact ? "compact" : ""}`} aria-label="Main">
+        <span className="nav-pill" aria-hidden="true" style={{ transform: compact ? "none" : `translateX(${tabs.findIndex((t) => t.key === at) * 96}px)` }} />
         {tabs.map((t) => (
           <button key={t.key} className={active === t.key ? "on" : ""} aria-current={active === t.key ? "page" : undefined} onClick={t.go}>
             <Icon name={t.icon} stroke={active === t.key ? 2 : 1.8} />{t.label}
           </button>
         ))}
       </nav>
-      <button className="fab" aria-label="Create a design" onClick={() => nav.go({ name: "create" })}>
+      <button className={`fab ${compact ? "compact" : ""}`} aria-label="Create a design" onClick={() => nav.present({ name: "create" })}>
         <Icon name="plus" size={28} stroke={2.2} />
       </button>
     </>
   );
 }
 
-function Tile({ d, onOpen, i }: { d: Design; onOpen: () => void; i: number }) {
+const rectOf = (el: Element): Rect => {
+  const r = el.getBoundingClientRect();
+  return { top: r.top, left: r.left, width: r.width, height: r.height };
+};
+
+function Tile({ d, onOpen, i }: { d: Design; onOpen: (from: Rect) => void; i: number }) {
   const v = pickVariant(d);
   const heights = [236, 200, 250, 210, 262, 216];
   return (
-    <button className="tile rise" onClick={onOpen} style={{ height: heights[i % heights.length], background: bgFor(v.garmentColor), animationDelay: `${i * 60}ms` }} aria-label={`${v.name} ${productLabel(d.product)}`}>
+    <button className="tile rise" onClick={(e) => onOpen(rectOf(e.currentTarget))} style={{ height: heights[i % heights.length], background: bgFor(v.garmentColor), animationDelay: `${i * 60}ms` }} aria-label={`${v.name} ${productLabel(d.product)}`}>
       <div style={{ width: "74%", marginBottom: 30 }}><Mockup product={d.product} variant={v} /></div>
       <span className="name glasschip">{v.name}</span>
     </button>
   );
 }
 
-function Masonry({ items, onOpen }: { items: Design[]; onOpen: (d: Design) => void }) {
+function Masonry({ items, onOpen }: { items: Design[]; onOpen: (d: Design, from: Rect) => void }) {
   const cols: [Design[], Design[]] = [[], []];
   items.forEach((d, i) => cols[i % 2].push(d));
   return (
     <div className="masonry">
       {cols.map((c, ci) => (
         <div key={ci}>
-          {c.map((d, i) => <Tile key={d.id} d={d} i={i * 2 + ci} onOpen={() => onOpen(d)} />)}
+          {c.map((d, i) => <Tile key={d.id} d={d} i={i * 2 + ci} onOpen={(from) => onOpen(d, from)} />)}
         </div>
       ))}
     </div>
@@ -244,7 +258,7 @@ function Starters({ nav }: { nav: Nav }) {
   return (
     <div className="col stagger" style={{ gap: 8, marginTop: 24 }}>
       {STARTERS.map((st) => (
-        <button key={st.prompt} className="card row" style={{ gap: 14, padding: "10px 14px 10px 10px", borderRadius: 20, textAlign: "left", cursor: "pointer", width: "100%" }} onClick={() => nav.go({ name: "create", prompt: st.prompt, product: st.product })}>
+        <button key={st.prompt} className="card row" style={{ gap: 14, padding: "10px 14px 10px 10px", borderRadius: 20, textAlign: "left", cursor: "pointer", width: "100%" }} onClick={() => nav.present({ name: "create", prompt: st.prompt, product: st.product })}>
           <span style={{ width: 64, height: 64, flex: "none", borderRadius: 14, background: bgFor(st.v.garmentColor), display: "flex", alignItems: "center", justifyContent: "center" }}>
             <span style={{ width: 52 }}><Mockup product={st.product} variant={st.v} /></span>
           </span>
@@ -283,28 +297,67 @@ function HowOrdersMove() {
 export function Feed({ nav }: { nav: Nav }) {
   const { data, error, reload, refresh } = useLoad("feed", api.feed);
   const [chip, setChip] = useState<"all" | Product>("all");
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState<"closed" | "open" | "closing">("closed");
   const [searching, setSearching] = useState(false);
+  const [compact, setCompact] = useState(false);
   const [q, setQ] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const items = useMemo(() => (data?.designs ?? []).filter((d) => chip === "all" || d.product === chip), [data, chip]);
   const basics = useMemo(() => (data?.basics ?? []).filter((d) => chip === "all" || d.product === chip), [data, chip]);
+
+  // Scrolling down shrinks the top bar and the nav; scrolling up brings them back.
+  useEffect(() => {
+    const el = root.current?.closest(".scroller") as HTMLElement | null;
+    if (!el) return;
+    let last = el.scrollTop;
+    const onScroll = () => {
+      const y = el.scrollTop;
+      if (y < 40) setCompact(false);
+      else if (y > last + 6) setCompact(true);
+      else if (y < last - 6) setCompact(false);
+      last = y;
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // The menu pushes the whole screen to the right, like a native drawer.
+  useEffect(() => {
+    const layerEl = root.current?.closest(".layer") as HTMLElement | null;
+    if (!layerEl) return;
+    layerEl.style.transition = "transform .34s cubic-bezier(.2,.8,.2,1)";
+    layerEl.style.transform = menu === "open" ? "translateX(300px)" : "";
+  }, [menu]);
+  const openMenu = () => (haptic(), setMenu("open"));
+  const closeMenu = () => {
+    setMenu("closing");
+    setTimeout(() => setMenu("closed"), 300);
+  };
+
+  const startSearch = () => {
+    setCompact(false);
+    setSearching(true);
+    setTimeout(() => input.current?.focus(), 30);
+  };
   const cancel = () => {
     setSearching(false);
     setQ("");
     input.current?.blur();
   };
+  const small = compact && !searching;
   return (
-    <div className="screen">
-      {/* The search bar opens in place: side buttons slide away, the bar grows, the feed gives way to search. */}
-      <div className="row">
+    <div ref={root}>
+      <header className={`topbar ${small ? "compact" : ""}`}>
         <div className={`collapse ${searching ? "gone" : ""}`}>
-          <button className="circle" aria-label="Open menu" tabIndex={searching ? -1 : 0} onClick={() => setMenu(true)}><Icon name="menu" /></button>
+          <button className="circle" aria-label="Open menu" tabIndex={searching ? -1 : 0} onClick={openMenu}><Icon name="menu" /></button>
         </div>
-        <label className={`search ${searching ? "active" : ""}`}>
+        <span className="topbar-gap" />
+        <label className={`search ${searching ? "active" : ""}`} onClick={() => !searching && startSearch()}>
           <span className="logo search-f" aria-hidden="true">f</span>
+          <span className="search-icon" aria-hidden="true"><Icon name="search" size={20} stroke={2} /></span>
           <span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Search designs</span>
-          <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => setSearching(true)} placeholder="Search designs" enterKeyHint="search"
+          <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => setSearching(true)} placeholder="Search designs" enterKeyHint="search" tabIndex={small ? -1 : 0}
             style={{ flex: 1, minWidth: 0, border: "none", background: "transparent", outline: "none", color: "var(--ink)", padding: 0 }} />
         </label>
         <div className={`collapse ${searching ? "gone" : ""}`}>
@@ -313,46 +366,48 @@ export function Feed({ nav }: { nav: Nav }) {
         <div className={`collapse ${searching ? "" : "gone"}`}>
           <button className="circle" aria-label="Close search" tabIndex={searching ? 0 : -1} onClick={cancel}><Icon name="close" size={20} /></button>
         </div>
+      </header>
+      <div className="screen" style={{ paddingTop: "calc(var(--top) + 64px)" }}>
+        {searching ? (
+          <div className="search-in"><SearchBody q={q} setQ={setQ} nav={nav} /></div>
+        ) : (
+          <div className="search-out">
+            <Pull onRefresh={refresh}>
+              <div className="chips" style={{ margin: "2px -12px 12px" }}>
+                {(["all", "hoodie", "tee"] as const).map((c) => (
+                  <button key={c} className={`pill ${chip === c ? "on" : ""}`} aria-pressed={chip === c} onClick={() => setChip(c)}>
+                    {c === "all" ? "All" : c === "hoodie" ? "Hoodies" : "Tees"}
+                  </button>
+                ))}
+              </div>
+              {error && <ErrorState message={error} onRetry={reload} />}
+              {!data && !error && <Skeleton />}
+              {data && basics.length > 0 && <Basics items={basics} onOpen={(d) => nav.go({ name: "make", design: d, variant: "A" })} />}
+              {data && items.length > 0 && <h2 className="label" style={{ margin: "20px 4px 10px" }}>Ready to wear · tap to order or remix</h2>}
+              {data && items.length === 0 && (
+                <Empty title="Be the first." text="Pick an idea to start from, or describe your own." cta="Describe your own" onCta={() => nav.present({ name: "create" })}><Starters nav={nav} /></Empty>
+              )}
+              {data && items.length > 0 && <Masonry items={items} onOpen={(d, from) => nav.go({ name: "detail", design: d }, from)} />}
+            </Pull>
+          </div>
+        )}
       </div>
-      {searching ? (
-        <div className="search-in"><SearchBody q={q} setQ={setQ} nav={nav} /></div>
-      ) : (
-        <div className="search-out">
-          <Pull onRefresh={refresh}>
-            <div className="chips" style={{ margin: "14px -12px 12px" }}>
-              {(["all", "hoodie", "tee"] as const).map((c) => (
-                <button key={c} className={`pill ${chip === c ? "on" : ""}`} aria-pressed={chip === c} onClick={() => setChip(c)}>
-                  {c === "all" ? "All" : c === "hoodie" ? "Hoodies" : "Tees"}
-                </button>
-              ))}
-            </div>
-            {error && <ErrorState message={error} onRetry={reload} />}
-            {!data && !error && <Skeleton />}
-            {data && basics.length > 0 && <Basics items={basics} onOpen={(d) => nav.go({ name: "make", design: d, variant: "A" })} />}
-            {data && items.length > 0 && <h2 className="label" style={{ margin: "20px 4px 10px" }}>Ready to wear · tap to order or remix</h2>}
-            {data && items.length === 0 && (
-              <Empty title="Be the first." text="Pick an idea to start from, or describe your own." cta="Describe your own" onCta={() => nav.go({ name: "create" })}><Starters nav={nav} /></Empty>
-            )}
-            {data && items.length > 0 && <Masonry items={items} onOpen={(d) => nav.go({ name: "detail", design: d })} />}
-          </Pull>
-        </div>
-      )}
-      <div className={`navwrap ${searching ? "hidden" : ""}`}><BottomNav nav={nav} active="home" /></div>
-      {menu && <Menu nav={nav} onClose={() => setMenu(false)} />}
+      <div className={`navwrap ${searching ? "hidden" : ""}`}><BottomNav nav={nav} active="home" compact={small} /></div>
+      {menu !== "closed" && <Menu nav={nav} onClose={closeMenu} closing={menu === "closing"} />}
     </div>
   );
 }
 
-function Menu({ nav, onClose }: { nav: Nav; onClose: () => void }) {
+function Menu({ nav, onClose, closing }: { nav: Nav; onClose: () => void; closing: boolean }) {
   const name = tg?.initDataUnsafe?.user?.first_name ?? "Guest";
   const go = (r: Route, root = false) => {
     onClose();
-    root ? nav.root(r) : nav.go(r);
+    setTimeout(() => (root ? nav.root(r) : r.name === "create" ? nav.present(r) : nav.go(r)), 200);
   };
-  return (
+  return createPortal(
     <>
-      <button className="drawer-bg" aria-label="Close menu" onClick={onClose} />
-      <aside className="drawer" aria-label="Menu">
+      <button className={`drawer-catch ${closing ? "out" : ""}`} aria-label="Close menu" onClick={onClose} />
+      <aside className={`drawer ${closing ? "out" : ""}`} aria-label="Menu">
         <div className="logo" style={{ fontSize: 46, letterSpacing: -1, marginBottom: 14 }}>forma</div>
         <button className="item" onClick={() => go({ name: "create", product: "tee" })}><Badge kind="tee" />Design a T-shirt</button>
         <button className="item" onClick={() => go({ name: "create", product: "hoodie" })}><Badge kind="hoodie" />Design a hoodie</button>
@@ -367,11 +422,39 @@ function Menu({ nav, onClose }: { nav: Nav; onClose: () => void }) {
           </div>
         </div>
       </aside>
-    </>
+    </>,
+    document.body,
   );
 }
 
 /* ---------- Search ---------- */
+function SearchStart({ nav }: { nav: Nav }) {
+  const feed = useLoad("feed", api.feed);
+  const forYou = (feed.data?.designs ?? []).slice(0, 8);
+  const tools: { label: string; kind: Product; go: () => void }[] = [
+    { label: "Design a hoodie", kind: "hoodie", go: () => nav.present({ name: "create", product: "hoodie" }) },
+    { label: "Design a T-shirt", kind: "tee", go: () => nav.present({ name: "create", product: "tee" }) },
+  ];
+  return (
+    <div className="col" style={{ gap: 10 }}>
+      <span className="label" style={{ margin: "6px 4px 0" }}>Quick start</span>
+      <div className="chips stagger">
+        {tools.map((t) => (
+          <button key={t.label} className="pill" style={{ height: 52, padding: "0 16px 0 10px", fontSize: 14, fontWeight: 500, borderRadius: 18 }} onClick={t.go}>
+            <Badge kind={t.kind} />{t.label}
+          </button>
+        ))}
+      </div>
+      {forYou.length > 0 && (
+        <>
+          <span className="label" style={{ margin: "14px 4px 0" }}>For you</span>
+          <Masonry items={forYou} onOpen={(d, from) => nav.go({ name: "detail", design: d }, from)} />
+        </>
+      )}
+    </div>
+  );
+}
+
 function SearchBody({ q, setQ, nav }: { q: string; setQ: (v: string) => void; nav: Nav }) {
   const [results, setResults] = useState<Design[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -386,18 +469,11 @@ function SearchBody({ q, setQ, nav }: { q: string; setQ: (v: string) => void; na
   }, [term]);
   return (
     <>
-      {!term && (
-        <div className="col stagger" style={{ gap: 10, marginTop: 28 }}>
-          <span className="label" style={{ paddingLeft: 4 }}>Try</span>
-          <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
-            {["Hoodie", "Ikat", "Mountains", "Team", "Black", "Minimal"].map((x) => <button key={x} className="pill" style={{ height: 40, fontSize: 14 }} onClick={() => setQ(x)}>{x}</button>)}
-          </div>
-        </div>
-      )}
+      {!term && <SearchStart nav={nav} />}
       {term && results && results.length > 0 && (
         <>
           <p className="label" style={{ margin: "18px 4px 10px" }}>{results.length} {results.length === 1 ? "design" : "designs"}{busy ? " · updating…" : ""}</p>
-          <Masonry items={results} onOpen={(d) => nav.go({ name: "detail", design: d })} />
+          <Masonry items={results} onOpen={(d, from) => nav.go({ name: "detail", design: d }, from)} />
         </>
       )}
       {term && results && results.length === 0 && !busy && (
@@ -406,7 +482,7 @@ function SearchBody({ q, setQ, nav }: { q: string; setQ: (v: string) => void; na
             <h1 className="h1" style={{ fontSize: 26, letterSpacing: -1 }}>No one has made a "{term}" yet.</h1>
             <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>Forma can draw it for you: three versions, ready to print.</p>
           </div>
-          <button className="btn" style={{ marginTop: 20, marginLeft: 6, height: 52, alignSelf: "flex-start", fontSize: 15 }} onClick={() => nav.go({ name: "create", prompt: term })}>Design it</button>
+          <button className="btn" style={{ marginTop: 20, marginLeft: 6, height: 52, alignSelf: "flex-start", fontSize: 15 }} onClick={() => nav.present({ name: "create", prompt: term })}>Design it</button>
           <span className="label" style={{ margin: "36px 6px 10px" }}>Or browse</span>
           <div className="row" style={{ flexWrap: "wrap", gap: 6, padding: "0 6px" }}>
             {["Hoodie", "Tee", "Ikat", "Minimal"].map((x) => <button key={x} className="pill" style={{ height: 40, fontSize: 14 }} onClick={() => setQ(x)}>{x}</button>)}
@@ -436,24 +512,47 @@ export function Search({ nav }: { nav: Nav }) {
 
 /* ---------- 3. Create ---------- */
 const IDEAS = ["Ikat pattern tee in pomegranate red", "Minimal hoodie with my team name", "Samarkand tiles, black and gold"];
+const BLANK_COLOURS: { hex: string; name: string }[] = [
+  { hex: "#F5F5F2", name: "White" }, { hex: "#1C1D1F", name: "Black" }, { hex: "#2F4A6B", name: "Navy" }, { hex: "#7E9A84", name: "Sage" },
+  { hex: "#EFE8D6", name: "Cream" }, { hex: "#9A9C9E", name: "Heather" }, { hex: "#5B4466", name: "Plum" }, { hex: "#D9C6A5", name: "Sand" },
+];
+const PLACEMENTS: { key: Placement | undefined; label: string; hint: string }[] = [
+  { key: undefined, label: "Let Forma choose", hint: "Best fit for the idea" },
+  { key: "chest", label: "Chest", hint: "Classic print, about 25 cm" },
+  { key: "sleeves", label: "Sleeves", hint: "Pattern down both sleeves" },
+  { key: "hem", label: "Hem band", hint: "Pattern around the bottom" },
+];
+
 export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav: Nav; prompt?: string; product?: Product }) {
   const [prompt, setPrompt] = useState(p0);
   const [product, setProduct] = useState<Product>(pr0);
   const [open, setOpen] = useState(false);
+  const [options, setOptions] = useState(false);
+  const [prefs, setPrefs] = useState<Prefs>({});
   const ref = useRef<HTMLTextAreaElement>(null);
-  const ok = prompt.trim().length >= 3;
-  const submit = () => ok && (haptic(), nav.go({ name: "generating", prompt: prompt.trim(), product }));
+  // keyboard up as the sheet arrives, like a native composer
+  useEffect(() => {
+    const t = setTimeout(() => ref.current?.focus(), 350);
+    return () => clearTimeout(t);
+  }, []);
+  const submit = () => {
+    if (prompt.trim().length < 3) return toast("Write your idea first");
+    haptic();
+    ref.current?.blur();
+    nav.go({ name: "generating", prompt: prompt.trim(), product, prefs });
+  };
+  const colourName = BLANK_COLOURS.find((c) => c.hex === prefs.color)?.name;
   return (
-    <div className="screen" style={{ minHeight: "100dvh", display: "flex", flexDirection: "column", paddingBottom: "calc(var(--bottom) + 12px)" }}>
+    <div className="screen" style={{ minHeight: "100%", display: "flex", flexDirection: "column", paddingBottom: "calc(var(--bottom) + 12px)" }}>
       <div className="row" style={{ justifyContent: "center", position: "relative" }}>
-        <button className="search" style={{ flex: "none", fontWeight: 600, padding: "0 14px 0 8px" }} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button className="search" style={{ flex: "none", fontWeight: 600, padding: "0 14px 0 8px", cursor: "pointer" }} aria-expanded={open} onClick={() => setOpen(!open)}>
           <Badge kind={product} />Design a {product === "hoodie" ? "hoodie" : "T-shirt"}<Icon name="down" size={16} stroke={2} />
         </button>
         <button className="circle" style={{ position: "absolute", right: 0 }} aria-label="Close" onClick={nav.back}><Icon name="close" size={20} /></button>
         {open && (
           <div className="card drop" style={{ position: "absolute", top: 56, zIndex: 5, width: 280, padding: 8, boxShadow: "0 20px 50px rgba(0,0,0,.16)" }}>
             {(["tee", "hoodie"] as Product[]).map((p) => (
-              <button key={p} className="row" style={{ width: "100%", minHeight: 48, padding: "0 12px", border: "none", background: "none", cursor: "pointer", fontSize: 16 }} onClick={() => (setProduct(p), setOpen(false))}>
+              <button key={p} className="row" style={{ width: "100%", minHeight: 48, padding: "0 12px", border: "none", background: "none", cursor: "pointer", fontSize: 16, color: "var(--ink)" }} onClick={() => (setProduct(p), setOpen(false))}>
                 <span style={{ width: 18 }}>{product === p && <Icon name="check" size={18} stroke={2.2} />}</span>
                 <Badge kind={p} />Design a {p === "hoodie" ? "hoodie" : "T-shirt"}
               </button>
@@ -461,8 +560,8 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
           </div>
         )}
       </div>
-      <div className="col" style={{ alignItems: "center", textAlign: "center", gap: 10, marginTop: 72 }}>
-        <span aria-hidden="true" className="logo" style={{ width: 120, height: 120, borderRadius: 34, background: "var(--soft)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 96, color: "#cfcfca" }}>f</span>
+      <div className="col" style={{ alignItems: "center", textAlign: "center", gap: 10, marginTop: 56 }}>
+        <span aria-hidden="true" className="logo" style={{ width: 112, height: 112, borderRadius: 32, background: "var(--soft)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 88, color: "color-mix(in srgb, var(--ink) 18%, transparent)" }}>f</span>
         <h1 style={{ margin: "12px 0 0", fontSize: 24, fontWeight: 600, letterSpacing: -0.4, color: "var(--text2)" }}>Turn your ideas into clothes</h1>
         <p className="muted" style={{ margin: 0, fontSize: 15 }}>Printed in Tashkent, at your door tomorrow</p>
       </div>
@@ -474,21 +573,49 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
       </div>
       <div className="card" style={{ marginTop: 16, borderRadius: 28, padding: "16px 12px 12px 18px", boxShadow: "0 10px 30px rgba(0,0,0,.08)" }}>
         <label htmlFor="prompt" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Describe your design</label>
-        <textarea id="prompt" ref={ref} rows={2} value={prompt} maxLength={400} onChange={(e) => setPrompt(e.target.value)} placeholder="Describe your design" style={{ width: "100%", border: "none", resize: "none", fontSize: 17, lineHeight: 1.35, background: "transparent", padding: 0, outline: "none" }} />
-        <div className="row" style={{ marginTop: 10 }}>
-          <span className="small muted grow">3 designs</span>
-          <button className="circle" style={{ background: "var(--ink)", color: "var(--on-ink)", border: "none", boxShadow: "none", width: 44, height: 44, opacity: ok ? 1 : 0.35 }} aria-label="Generate designs" disabled={!ok} onClick={submit}>
+        <textarea id="prompt" ref={ref} rows={2} value={prompt} maxLength={400} enterKeyHint="send"
+          onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), submit())}
+          onChange={(e) => setPrompt(e.target.value)} placeholder="Describe your design" style={{ width: "100%", border: "none", resize: "none", lineHeight: 1.35, background: "transparent", padding: 0, outline: "none", color: "var(--ink)" }} />
+        <div className="row" style={{ marginTop: 10, gap: 6 }}>
+          <button className="pill" style={{ height: 36 }} aria-label="Design options" onClick={() => (ref.current?.blur(), setOptions(true))}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
+            {colourName || prefs.placement ? [colourName, prefs.placement && PLACEMENTS.find((p) => p.key === prefs.placement)?.label].filter(Boolean).join(" · ") : "Options"}
+          </button>
+          <span className="small muted grow" style={{ textAlign: "right", paddingRight: 4 }}>3 designs</span>
+          <button className="circle" style={{ background: "var(--ink)", color: "var(--on-ink)", border: "none", boxShadow: "none", width: 44, height: 44 }} aria-label="Generate designs" onClick={submit}>
             <Icon name="up" size={20} stroke={2.2} />
           </button>
         </div>
       </div>
+      <Sheet open={options} onClose={() => setOptions(false)} title="Options">
+        <div className="col" style={{ gap: 10 }}>
+          <span className="label">Blank colour</span>
+          <div className="row" style={{ flexWrap: "wrap", gap: 10 }}>
+            <button aria-pressed={!prefs.color} onClick={() => setPrefs({ ...prefs, color: undefined })} className="pill" style={{ height: 40, ...(prefs.color ? {} : { background: "var(--ink)", color: "var(--on-ink)", borderColor: "var(--ink)" }) }}>Any</button>
+            {BLANK_COLOURS.map((c) => (
+              <button key={c.hex} aria-label={c.name} aria-pressed={prefs.color === c.hex} onClick={() => (haptic(), setPrefs({ ...prefs, color: c.hex }))}
+                style={{ width: 40, height: 40, borderRadius: 999, background: c.hex, border: "1px solid rgba(128,128,128,.45)", boxShadow: prefs.color === c.hex ? "0 0 0 3px var(--surface), 0 0 0 5px var(--ink)" : "none", cursor: "pointer" }} />
+            ))}
+          </div>
+        </div>
+        <div className="col" style={{ gap: 6 }}>
+          <span className="label">Print placement</span>
+          {PLACEMENTS.map((p) => (
+            <button key={p.label} onClick={() => (haptic(), setPrefs({ ...prefs, placement: p.key }))} className="row" style={{ minHeight: 52, padding: "0 4px", border: "none", background: "none", cursor: "pointer", textAlign: "left", color: "var(--ink)" }}>
+              <span className="col grow"><span style={{ fontSize: 15, fontWeight: 500 }}>{p.label}</span><span className="small muted">{p.hint}</span></span>
+              {prefs.placement === p.key && <Icon name="check" size={18} stroke={2.4} />}
+            </button>
+          ))}
+        </div>
+        <button className="btn" onClick={() => setOptions(false)}>Done</button>
+      </Sheet>
     </div>
   );
 }
 
 /* ---------- 4. Designing… ---------- */
 const STEPS = ["Read your idea", "Wrote the brief", "Drawing 3 versions", "Checking print size and colours"];
-export function Generating({ nav, prompt, product }: { nav: Nav; prompt: string; product: Product }) {
+export function Generating({ nav, prompt, product, prefs }: { nav: Nav; prompt: string; product: Product; prefs?: Prefs }) {
   const [step, setStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [n, setN] = useState(0);
@@ -497,7 +624,7 @@ export function Generating({ nav, prompt, product }: { nav: Nav; prompt: string;
     setError(null);
     setStep(0);
     const timers = [1500, 6000, 30000].map((t, i) => setTimeout(() => alive && setStep(i + 1), t));
-    api.createDesign(prompt, product)
+    api.createDesign(prompt, product, prefs)
       .then((d) => alive && (haptic("success"), nav.replace({ name: "takes", design: d })))
       .catch((e) => alive && (haptic("error"), setError(e.message)));
     return () => {
@@ -833,27 +960,56 @@ export function OrderView({ nav, id }: { nav: Nav; id: string }) {
 }
 
 /* ---------- My designs / Orders ---------- */
+function LibraryEmpty({ title, text, cta, onCta }: { title: string; text: string; cta: string; onCta: () => void }) {
+  const h = [120, 96, 140, 110, 130, 100];
+  return (
+    <div style={{ position: "relative", marginTop: 4 }}>
+      <div aria-hidden="true" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, WebkitMaskImage: "linear-gradient(#000 20%, transparent 85%)", maskImage: "linear-gradient(#000 20%, transparent 85%)" }}>
+        {h.map((x, i) => <div key={i} style={{ height: x, borderRadius: 16, background: "var(--soft)", marginTop: i % 3 === 1 ? 16 : 0 }} />)}
+      </div>
+      <div className="col rise" style={{ position: "absolute", left: 0, right: 0, top: 150, alignItems: "center", textAlign: "center", gap: 6, padding: "0 32px" }}>
+        <h1 className="h1" style={{ fontSize: 22, letterSpacing: -0.6 }}>{title}</h1>
+        <p className="muted" style={{ margin: 0, fontSize: 14, lineHeight: 1.45 }}>{text}</p>
+        <button className="pill" style={{ marginTop: 10, height: 40, fontSize: 14, fontWeight: 600 }} onClick={onCta}>{cta}</button>
+      </div>
+    </div>
+  );
+}
+
 export function Mine({ nav, tab: t0 = "designs" }: { nav: Nav; tab?: "designs" | "orders" }) {
   const [tab, setTab] = useState(t0);
+  const [chip, setChip] = useState<"all" | Product>("all");
   const designs = useLoad("mine", api.myDesigns);
   const orders = useLoad("orders", api.orders);
+  const shown = (designs.data ?? []).filter((d) => chip === "all" || d.product === chip);
   return (
     <div className="screen">
-      <Pull onRefresh={() => (tab === "designs" ? designs.refresh() : orders.refresh())}>
-      <div className="row between"><span className="circle" style={{ visibility: "hidden" }} /><span className="title">My designs</span><span className="circle" style={{ visibility: "hidden" }} /></div>
-      <div className="row" style={{ padding: 4, borderRadius: 999, background: "var(--soft)", margin: "16px 0 14px", gap: 0 }}>
-        {(["designs", "orders"] as const).map((x) => (
-          <button key={x} aria-pressed={tab === x} onClick={() => setTab(x)} className="grow" style={{ height: 40, borderRadius: 999, border: "none", background: tab === x ? "var(--ink)" : "transparent", color: tab === x ? "#fff" : "var(--ink)", fontWeight: tab === x ? 600 : 500, cursor: "pointer" }}>{x === "designs" ? "Designs" : "Orders"}</button>
-        ))}
+      <div className="row between" style={{ minHeight: 48 }}>
+        <div className="row" style={{ gap: 14, paddingLeft: 4 }}>
+          {(["designs", "orders"] as const).map((x) => (
+            <button key={x} aria-pressed={tab === x} onClick={() => (haptic(), setTab(x))} style={{ border: "none", background: "none", padding: 0, fontSize: 24, fontWeight: 700, letterSpacing: -0.6, color: tab === x ? "var(--ink)" : "color-mix(in srgb, var(--ink) 32%, transparent)", cursor: "pointer", transition: "color .2s" }}>
+              {x === "designs" ? "Designs" : "Orders"}
+            </button>
+          ))}
+        </div>
       </div>
-      {tab === "designs" && designs.error && <ErrorState message={designs.error} onRetry={designs.reload} />}
-      {tab === "orders" && orders.error && <ErrorState message={orders.error} onRetry={orders.reload} />}
-      {tab === "designs" && !designs.error && (!designs.data ? <Skeleton /> : designs.data.length === 0
-        ? <Empty title="Nothing here yet." text="Pick an idea to start from, or describe your own." cta="Describe your own" onCta={() => nav.go({ name: "create" })}><Starters nav={nav} /></Empty>
-        : <Masonry items={designs.data} onOpen={(d) => nav.go({ name: "takes", design: d })} />)}
-      {tab === "orders" && !orders.error && (!orders.data ? <div className="shimmer" style={{ height: 120, borderRadius: 22 }} /> : orders.data.length === 0
-        ? <Empty title="No orders yet." text="When you order something, you can follow it here." cta="Browse designs" onCta={() => nav.root({ name: "feed" })}><HowOrdersMove /></Empty>
-        : <div className="col stagger" style={{ gap: 10 }}>{orders.data.map((o) => <OrderRow key={o.id} o={o} onOpen={() => nav.go({ name: "order", id: o.id })} />)}</div>)}
+      <Pull onRefresh={() => (tab === "designs" ? designs.refresh() : orders.refresh())}>
+        {tab === "designs" && (
+          <div className="chips" style={{ margin: "12px -12px 14px" }}>
+            {(["all", "hoodie", "tee"] as const).map((c) => (
+              <button key={c} className={`pill ${chip === c ? "on" : ""}`} aria-pressed={chip === c} onClick={() => setChip(c)}>{c === "all" ? "All" : c === "hoodie" ? "Hoodies" : "Tees"}</button>
+            ))}
+          </div>
+        )}
+        {tab === "orders" && <div style={{ height: 14 }} />}
+        {tab === "designs" && designs.error && <ErrorState message={designs.error} onRetry={designs.reload} />}
+        {tab === "orders" && orders.error && <ErrorState message={orders.error} onRetry={orders.reload} />}
+        {tab === "designs" && !designs.error && (!designs.data ? <Skeleton /> : shown.length === 0
+          ? <LibraryEmpty title="Your designs" text="Everything you design with Forma, saved in one place." cta="Design something" onCta={() => nav.present({ name: "create" })} />
+          : <Masonry items={shown} onOpen={(d, from) => nav.go({ name: "takes", design: d }, from)} />)}
+        {tab === "orders" && !orders.error && (!orders.data ? <div className="shimmer" style={{ height: 120, borderRadius: 22 }} /> : orders.data.length === 0
+          ? <LibraryEmpty title="Your orders" text="Follow each order here, from the print shop to your door." cta="Browse designs" onCta={() => nav.root({ name: "feed" })} />
+          : <div className="col stagger" style={{ gap: 10 }}>{orders.data.map((o) => <OrderRow key={o.id} o={o} onOpen={() => nav.go({ name: "order", id: o.id })} />)}</div>)}
       </Pull>
       <BottomNav nav={nav} active="mine" />
     </div>
@@ -878,33 +1034,31 @@ function OrderRow({ o, onOpen }: { o: OrderWithDesign; onOpen: () => void }) {
 
 /* ---------- Design detail (from the feed) ---------- */
 export function Detail({ nav, design }: { nav: Nav; design: Design }) {
-  const v = pickVariant(design);
+  const [vk, setVk] = useState(pickVariant(design).key);
+  const v = design.variants.find((x) => x.key === vk) ?? design.variants[0];
+  const bar: React.CSSProperties = { position: "absolute", top: "calc(var(--top) + 8px)", left: 12, right: 12, display: "flex", alignItems: "center", gap: 8, zIndex: 2 };
   return (
-    <div style={{ minHeight: "100%", position: "relative" }}>
-      <div style={{ position: "relative", height: 460, background: bgFor(v.garmentColor), display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div className="rise float" style={{ width: 250, marginTop: 30 }}><Mockup product={design.product} variant={v} /></div>
-        <button aria-label="View in 3D" onClick={() => nav.go({ name: "view3d", design, variant: v.key })} style={{ position: "absolute", top: 380, right: 16, width: 48, height: 48, borderRadius: 999, border: "none", background: "var(--ink)", color: "var(--bg)", fontWeight: 700, fontSize: 14, cursor: "pointer", boxShadow: "0 8px 20px rgba(0,0,0,.25)" }}>3D</button>
-      </div>
-      <div className="row between" style={{ position: "absolute", top: "calc(var(--top) + 8px)", left: 12, right: 12 }}>
-        <button className="circle" aria-label="Back to feed" onClick={nav.back}><Icon name="back" size={20} stroke={2} /></button>
+    <div style={{ minHeight: "100%", display: "flex", flexDirection: "column", background: bgFor(v.garmentColor), transition: "background .3s ease" }}>
+      <div style={bar}>
+        <button className="circle" aria-label="Back" onClick={nav.back}><Icon name="back" size={20} stroke={2} /></button>
+        <span className="title grow" style={{ textAlign: "center", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v.name} {productWord(design.product)}</span>
+        <button className="circle" aria-label="View in 3D" onClick={() => nav.go({ name: "view3d", design, variant: v.key })} style={{ fontWeight: 700, fontSize: 13 }}>3D</button>
         <button className="circle" aria-label="Share" onClick={() => shareLink(`Look at this ${productWord(design.product)} on Forma`)}><Icon name="share" size={20} /></button>
       </div>
-      <div className="col" style={{ marginTop: -26, position: "relative", background: "var(--bg)", borderRadius: "28px 28px 0 0", padding: "24px 18px 140px", gap: 14, maxWidth: 520, marginInline: "auto" }}>
-        <div className="row"><Badge kind={design.product} /><span className="small muted">{productLabel(design.product)} · by {design.author}</span></div>
-        <h1 className="h1" style={{ fontSize: 32 }}>{v.name}</h1>
-        <div className="card col" style={{ gap: 4 }}>
-          <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: 0.6, textTransform: "uppercase", color: "var(--muted)" }}>Prompt</span>
-          <span style={{ fontSize: 14, lineHeight: 1.4 }}>{design.prompt}</span>
-        </div>
-        <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
-          <span className="pill">{design.brief.motif}</span><span className="pill">{design.brief.palette}</span>
-        </div>
+      <div className="grow col" style={{ alignItems: "center", justifyContent: "center", padding: "calc(var(--top) + 72px) 24px 12px", gap: 14 }}>
+        <div className="float" key={v.key} style={{ width: "min(78vw, 320px)" }}><div className="swap"><Mockup product={design.product} variant={v} /></div></div>
+        <p className="small" style={{ margin: 0, maxWidth: 320, textAlign: "center", lineHeight: 1.45, color: "var(--text2)" }}>{v.description}</p>
+        {design.variants.length > 1 && (
+          <div className="row" style={{ gap: 10 }}>
+            {design.variants.map((x) => (
+              <button key={x.key} aria-label={x.name} aria-pressed={x.key === v.key} onClick={() => (haptic(), setVk(x.key))} style={{ width: 34, height: 34, borderRadius: 999, background: x.garmentColor, border: "1px solid rgba(128,128,128,.45)", boxShadow: x.key === v.key ? "0 0 0 3px var(--bg), 0 0 0 5px var(--ink)" : "none", cursor: "pointer" }} />
+            ))}
+          </div>
+        )}
       </div>
-      <div className="bottom">
-        <div className="row">
-          <button className="btn light grow" onClick={() => nav.go({ name: "create", prompt: design.prompt, product: design.product })}><Icon name="remix" size={18} stroke={2} />Remix</button>
-          <button className="btn grow" style={{ flex: 1.4 }} onClick={() => nav.go({ name: "make", design, variant: v.key })}>Order this</button>
-        </div>
+      <div className="row" style={{ gap: 8, padding: "12px 12px calc(var(--bottom) + 12px)" }}>
+        <button className="circle" aria-label="Remix this design" style={{ width: 56, height: 56 }} onClick={() => nav.present({ name: "create", prompt: design.prompt, product: design.product })}><Icon name="remix" size={20} stroke={2} /></button>
+        <button className="btn grow" onClick={() => nav.go({ name: "make", design, variant: v.key })}>Order this</button>
       </div>
     </div>
   );

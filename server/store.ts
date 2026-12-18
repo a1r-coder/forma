@@ -20,14 +20,19 @@ try {
 }
 
 let timer: NodeJS.Timeout | null = null;
+function flush() {
+  fs.mkdirSync(config.dataDir, { recursive: true });
+  const tmp = file + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(data));
+  fs.renameSync(tmp, file);
+}
+// write any pending change before the process exits
+process.on("exit", () => timer && flush());
 function save() {
   if (timer) return;
   timer = setTimeout(() => {
     timer = null;
-    fs.mkdirSync(config.dataDir, { recursive: true });
-    const tmp = file + ".tmp";
-    fs.writeFileSync(tmp, JSON.stringify(data));
-    fs.renameSync(tmp, file);
+    flush();
   }, 200);
 }
 

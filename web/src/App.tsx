@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { tg, haptic } from "./tg";
+import { Toaster } from "./overlay";
 import { Feed, Create, Generating, Takes, Make, OrderView, Mine, Detail, Search, View3D, type Route, type Nav } from "./screens";
 
 function initialRoute(): Route {
@@ -14,11 +15,12 @@ function initialRoute(): Route {
 interface Layer {
   id: number;
   route: Route;
-  anim: "push" | "fade" | "none";
+  anim: "push" | "fade" | "none" | "modal" | "zoom";
+  from?: { top: number; left: number; width: number; height: number }; // card the page zooms out of
 }
 
 let nextId = 1;
-const layer = (route: Route, anim: Layer["anim"]): Layer => ({ id: nextId++, route, anim });
+const layer = (route: Route, anim: Layer["anim"], from?: Layer["from"]): Layer => ({ id: nextId++, route, anim, from });
 const DURATION = 300;
 const EDGE = 24; // px from the left edge where a back swipe can start
 
@@ -52,7 +54,8 @@ export default function App() {
   }, []);
 
   const nav: Nav = {
-    go: (r) => setStack((s) => [...s, layer(r, "push")]),
+    go: (r, from) => setStack((s) => [...s, from ? layer(r, "zoom", from) : layer(r, "push")]),
+    present: (r) => setStack((s) => [...s, layer(r, "modal")]),
     replace: (r) => setStack((s) => [...s.slice(0, -1), layer(r, "fade")]),
     back,
     root: (r) => setStack([layer(r, "none")]),
@@ -70,7 +73,7 @@ export default function App() {
   // Swipe from the left edge to go back.
   const start = useRef<{ x: number; y: number; t: number; locked: boolean } | null>(null);
   const onTouchStart = (e: React.TouchEvent) => {
-    if (stack.length < 2 || leaving !== null) return;
+    if (stack.length < 2 || leaving !== null || stack[stack.length - 1].anim === "modal") return;
     const p = e.touches[0];
     if (p.clientX > EDGE) return;
     start.current = { x: p.clientX, y: p.clientY, t: Date.now(), locked: false };
@@ -114,12 +117,23 @@ export default function App() {
         let style: React.CSSProperties = {};
         let cls = "layer";
         if (isTop) {
-          if (drag !== null || isLeaving) {
+          if (e.anim === "zoom" && e.from && drag === null) {
+            const f = e.from;
+            const clip = `inset(${f.top}px ${window.innerWidth - f.left - f.width}px ${window.innerHeight - f.top - f.height}px ${f.left}px round 22px)`;
+            style = isLeaving
+              ? { clipPath: clip, transition: `clip-path ${DURATION}ms cubic-bezier(.4,0,.2,1)` }
+              : { ["--from" as string]: clip } as React.CSSProperties;
+            if (!isLeaving) cls += " layer-zoom";
+          } else if (isLeaving && e.anim === "modal") {
+            style = { transform: "translateY(100%)", transition: ease };
+          } else if (drag !== null || isLeaving) {
             style = { transform: `translateX(${progress * 100}%)`, transition: following ? "none" : ease, boxShadow: "-20px 0 40px rgba(0,0,0,.08)" };
           } else cls += ` layer-${e.anim}`;
         } else if (under) {
+          const topIsModal = stack[top].anim === "modal" || (stack[top].anim === "zoom" && drag === null);
           const moving = drag !== null || leaving !== null;
-          if (moving) style = { transform: `translateX(${-30 + progress * 30}%)`, transition: following ? "none" : ease };
+          if (topIsModal) style = {};
+          else if (moving) style = { transform: `translateX(${-30 + progress * 30}%)`, transition: following ? "none" : ease };
           else if (stack[top].anim === "push") cls += " layer-under";
           else style = { visibility: "hidden" };
         } else style = { visibility: "hidden" };
@@ -137,6 +151,7 @@ export default function App() {
           </div>
         );
       })}
+      <Toaster />
       {splash !== "off" && (
         <div className={`splash ${splash === "out" ? "out" : ""}`} role="status" aria-label="Opening Forma">
           <div className="word" aria-hidden="true">
@@ -152,7 +167,7 @@ function screen(route: Route, nav: Nav) {
   switch (route.name) {
     case "feed": return <Feed nav={nav} />;
     case "create": return <Create nav={nav} prompt={route.prompt} product={route.product} />;
-    case "generating": return <Generating key={route.prompt} nav={nav} prompt={route.prompt} product={route.product} />;
+    case "generating": return <Generating key={route.prompt} nav={nav} prompt={route.prompt} product={route.product} prefs={route.prefs} />;
     case "takes": return <Takes nav={nav} design={route.design} />;
     case "make": return <Make nav={nav} design={route.design} variant={route.variant} />;
     case "order": return <OrderView nav={nav} id={route.id} />;

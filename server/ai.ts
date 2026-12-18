@@ -82,7 +82,7 @@ const jsonSchema = {
 
 export class DesignError extends Error {}
 
-export async function generateDesigns(prompt: string, product: Product) {
+export async function generateDesigns(prompt: string, product: Product, prefs: { color?: string; placement?: string } = {}) {
   const response = await client.beta.messages.create({
     model: "claude-opus-5-5",
     max_tokens: 16000,
@@ -93,7 +93,12 @@ export async function generateDesigns(prompt: string, product: Product) {
     messages: [
       {
         role: "user",
-        content: `Product: ${product === "hoodie" ? "hoodie" : "T-shirt"}\nIdea: ${prompt}`,
+        content: [
+          `Product: ${product === "hoodie" ? "hoodie" : "T-shirt"}`,
+          prefs.color ? `Blank colour: ${prefs.color} for every version` : "",
+          prefs.placement ? `Placement: ${prefs.placement} for every version` : "",
+          `Idea: ${prompt}`,
+        ].filter(Boolean).join("\n"),
       },
     ],
   });

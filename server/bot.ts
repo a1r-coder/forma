@@ -7,6 +7,9 @@ import type { Order, OrderStatus } from "../shared/types.ts";
 export const bot = config.botToken ? new Bot(config.botToken) : null;
 let username = "";
 export const botUsername = () => username;
+export const stopBot = async () => {
+  if (bot?.isRunning()) await bot.stop().catch(() => undefined);
+};
 
 const SHOP_NEXT: Partial<Record<OrderStatus, { status: OrderStatus; label: string }>> = {
   sent: { status: "printing", label: "Printing" },

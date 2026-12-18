@@ -20,8 +20,8 @@ export const api = {
   search: (q: string) => call<Design[]>(`/search?q=${encodeURIComponent(q)}`),
   myDesigns: () => call<Design[]>("/designs/mine"),
   design: (id: string) => call<Design>(`/designs/${id}`),
-  createDesign: (prompt: string, product: "tee" | "hoodie") =>
-    call<Design>("/designs", { method: "POST", body: JSON.stringify({ prompt, product }) }),
+  createDesign: (prompt: string, product: "tee" | "hoodie", prefs?: { color?: string; placement?: string }) =>
+    call<Design>("/designs", { method: "POST", body: JSON.stringify({ prompt, product, ...prefs }) }),
   createOrder: (b: { designId: string; variant: string; size: string; qty: number; phone: string; address: string }) =>
     call<{ order: Order; invoiceLink: string | null }>("/orders", { method: "POST", body: JSON.stringify(b) }),
   demoPay: (id: string) => call<Order>(`/orders/${id}/demo-pay`, { method: "POST" }),

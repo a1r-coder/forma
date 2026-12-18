@@ -111,6 +111,8 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 @keyframes under-out { to { transform: translateX(-30%); } }
 .layer-under { animation: under-out .32s var(--ease) forwards; }
 .layer-fade { animation: fade-in .22s ease both; }
+@keyframes modal-in { from { transform: translateY(100%); } }
+.layer-modal { animation: modal-in .38s var(--ease) both; border-radius: 0; box-shadow: 0 -20px 40px rgba(0,0,0,.12); }
 .page-back { animation: pop-in .38s var(--ease) both; }
 .page-fade { animation: fade-in .25s ease both; }
 @keyframes push-out { to { transform: translateX(100%); } }
@@ -156,3 +158,46 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 .search-out { animation: fade-in .3s ease both; }
 .navwrap { transition: opacity .25s ease, transform .3s var(--ease); }
 .navwrap.hidden { opacity: 0; transform: translateY(24px); pointer-events: none; }
+/* ---- toast ---- */
+.toast { position: fixed; top: calc(var(--top) + 4px); left: 50%; transform: translateX(-50%); z-index: 200; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 999px; background: var(--glass); backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%); border: 1px solid var(--nav-border); box-shadow: var(--glass-shadow); color: var(--ink); font-size: 14px; font-weight: 600; white-space: nowrap; animation: toast-in .35s var(--spring) both; }
+.toast.out { animation: toast-out .3s var(--ease) both; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, -24px) scale(.9); } }
+@keyframes toast-out { to { opacity: 0; transform: translate(-50%, -24px) scale(.9); } }
+/* ---- sheets ---- */
+.sheet.out { animation: sheet-down .26s var(--ease) both; }
+@keyframes sheet-down { to { transform: translateY(105%); } }
+.scrim.out { animation: fade-out .26s ease both; }
+@keyframes fade-out { to { opacity: 0; } }
+.grab-zone { display: flex; flex-direction: column; gap: 10px; touch-action: none; }
+.grabber { align-self: center; width: 40px; height: 5px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 18%, transparent); }
+.sheet { max-height: 86vh; overflow-y: auto; }
+/* ---- floating top bar that shrinks while scrolling ---- */
+.topbar { position: fixed; top: calc(var(--top) + 8px); left: 12px; right: 12px; max-width: 496px; margin: 0 auto; z-index: 20; display: flex; align-items: center; gap: 8px; }
+.topbar .topbar-gap { flex: 0 0 0; transition: flex-grow .35s var(--ease); }
+.topbar.compact .topbar-gap { flex-grow: 1; }
+.topbar .search { flex: 1 1 auto; transition: flex-grow .35s var(--ease), flex-basis .35s var(--ease), padding .35s var(--ease), border-color .2s, box-shadow .2s; overflow: hidden; position: relative; }
+.topbar.compact .search { flex: 0 0 48px; padding: 0 14px; }
+.search .search-icon { display: none; }
+.topbar.compact .search .search-f, .topbar.compact .search input { opacity: 0; width: 0; }
+.topbar.compact .search .search-icon { display: flex; animation: fade-in .25s ease both; }
+.topbar .search-f, .topbar .search input { transition: opacity .2s ease; }
+.topbar.compact .circle { transform: scale(.92); }
+.topbar .circle { transition: transform .3s var(--ease); }
+/* nav shrinks to the active tab */
+.nav { transition: padding .3s var(--ease); }
+.nav button { transition: width .35s var(--ease), opacity .2s ease, background .25s ease, color .25s ease, transform .15s ease; overflow: hidden; }
+.nav.compact button:not(.on) { width: 0; opacity: 0; padding: 0; margin-left: -4px; }
+.nav.compact button.on { width: 54px; font-size: 0; gap: 0; }
+.nav.compact .nav-pill { width: 54px; }
+.nav-pill { transition: transform .45s var(--spring), width .35s var(--ease); }
+.fab { transition: transform .3s var(--spring); }
+.fab.compact { transform: scale(.86); }
+/* drawer pushes the screen; it lives outside the screen layer */
+.drawer { z-index: 300; }
+.drawer.out { animation: drawer-out .3s var(--ease) both; }
+@keyframes drawer-out { to { transform: translateX(-100%); } }
+.drawer-catch { position: fixed; top: 0; bottom: 0; left: 300px; right: 0; z-index: 299; border: none; background: rgba(0,0,0,.06); animation: fade-in .3s ease both; cursor: pointer; }
+.drawer-catch.out { animation: fade-out .3s ease both; }
+/* zoom a page out of the card that was tapped */
+@keyframes zoom-in { from { clip-path: var(--from); } to { clip-path: inset(0 0 0 0 round 0); } }
+.layer-zoom { animation: zoom-in .38s cubic-bezier(.2,.8,.2,1) both; }

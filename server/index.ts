@@ -6,7 +6,7 @@ import { config, demoPayments } from "./config.ts";
 import { store } from "./store.ts";
 import { requireUser } from "./auth.ts";
 import { generateDesigns, DesignError } from "./ai.ts";
-import { setupBot, sendToShop, createInvoiceLink, botUsername } from "./bot.ts";
+import { setupBot, sendToShop, createInvoiceLink, botUsername, stopBot } from "./bot.ts";
 import { BASICS, READY, catalogDesign } from "./catalog.ts";
 import { SIZES, type Design, type Order } from "../shared/types.ts";
 
@@ -56,13 +56,15 @@ function allowGenerate(userId: number) {
 const CreateDesign = z.object({
   prompt: z.string().trim().min(3).max(400),
   product: z.enum(["tee", "hoodie"]),
+  color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
+  placement: z.enum(["chest", "sleeves", "hem"]).optional(),
 });
 api.post("/designs", async (req, res) => {
   const body = CreateDesign.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Describe your idea in a few words." });
   if (!allowGenerate(req.user!.id)) return res.status(429).json({ error: "You've made a lot of designs this hour. Try again a bit later." });
   try {
-    const out = await generateDesigns(body.data.prompt, body.data.product);
+    const out = await generateDesigns(body.data.prompt, body.data.product, { color: body.data.color, placement: body.data.placement });
     const design: Design = {
       id: crypto.randomUUID().slice(0, 8),
       userId: req.user!.id,
@@ -167,5 +169,16 @@ if (config.isProd) {
   app.get(/^(?!\/api).*/, (_req, res) => res.sendFile(path.join(dist, "index.html")));
 }
 
-app.listen(config.port, () => console.log(`Forma API on :${config.port}`));
+const server = app.listen(config.port, () => console.log(`Forma API on :${config.port}`));
 setupBot();
+
+// Railway stops the old copy with SIGTERM on every deploy. Exit cleanly so that
+// isn't reported as a crash.
+for (const sig of ["SIGTERM", "SIGINT"] as const) {
+  process.on(sig, async () => {
+    console.log(`${sig}: shutting down`);
+    await stopBot();
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 3000).unref();
+  });
+}
