@@ -202,3 +202,12 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 @keyframes zoom-in { from { clip-path: var(--from); } to { clip-path: inset(0 0 0 0 round 0); } }
 .layer-zoom { animation: zoom-in .38s cubic-bezier(.2,.8,.2,1) both; }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+/* ---- keyboard ---- */
+:root { --kb: 0px; }
+.composer { position: fixed; left: 12px; right: 12px; max-width: 496px; margin: 0 auto; bottom: calc(max(var(--kb), var(--bottom)) + 8px); z-index: 20; transition: bottom .25s cubic-bezier(.2,.8,.2,1); }
+.bottom { bottom: var(--kb); transition: bottom .25s cubic-bezier(.2,.8,.2,1); }
+[data-kb="1"] .bottom { padding-bottom: 10px; }
+[data-kb="1"] .hide-with-kb { opacity: 0; pointer-events: none; transform: translateY(8px); }
+.hide-with-kb { transition: opacity .2s ease, transform .2s ease; }
+[data-kb="1"] .create-hero { transform: translateY(-12px) scale(.92); }
+.create-hero { transition: transform .25s cubic-bezier(.2,.8,.2,1); }

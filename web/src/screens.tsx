@@ -543,7 +543,7 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
   };
   const colourName = BLANK_COLOURS.find((c) => c.hex === prefs.color)?.name;
   return (
-    <div className="screen" style={{ minHeight: "100%", display: "flex", flexDirection: "column", paddingBottom: "calc(var(--bottom) + 12px)" }}>
+    <div className="screen" style={{ minHeight: "100%", display: "flex", flexDirection: "column", paddingBottom: "calc(var(--bottom) + 170px)" }}>
       <div className="row" style={{ justifyContent: "center", position: "relative" }}>
         <button className="search" style={{ flex: "none", fontWeight: 600, padding: "0 14px 0 8px", cursor: "pointer" }} aria-expanded={open} onClick={() => setOpen(!open)}>
           <Badge kind={product} />Design a {product === "hoodie" ? "hoodie" : "T-shirt"}<Icon name="down" size={16} stroke={2} />
@@ -560,18 +560,18 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
           </div>
         )}
       </div>
-      <div className="col" style={{ alignItems: "center", textAlign: "center", gap: 10, marginTop: 56 }}>
+      <div className="col create-hero" style={{ alignItems: "center", textAlign: "center", gap: 10, marginTop: 56 }}>
         <span aria-hidden="true" className="logo" style={{ width: 112, height: 112, borderRadius: 32, background: "var(--soft)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 88, color: "color-mix(in srgb, var(--ink) 18%, transparent)" }}>f</span>
         <h1 style={{ margin: "12px 0 0", fontSize: 24, fontWeight: 600, letterSpacing: -0.4, color: "var(--text2)" }}>Turn your ideas into clothes</h1>
         <p className="muted" style={{ margin: 0, fontSize: 15 }}>Printed in Tashkent, at your door tomorrow</p>
       </div>
-      <div className="col" style={{ gap: 8, alignItems: "flex-start", marginTop: "auto", paddingTop: 24 }}>
+      <div className="col hide-with-kb" style={{ gap: 8, alignItems: "flex-start", marginTop: "auto", paddingTop: 24 }}>
         <span className="small muted" style={{ paddingLeft: 4 }}>Try</span>
         {IDEAS.map((x) => (
           <button key={x} className="pill" style={{ height: 40, fontSize: 14, maxWidth: "100%" }} onClick={() => (setPrompt(x), ref.current?.focus())}>{x}</button>
         ))}
       </div>
-      <div className="card" style={{ marginTop: 16, borderRadius: 28, padding: "16px 12px 12px 18px", boxShadow: "0 10px 30px rgba(0,0,0,.08)" }}>
+      <div className="card composer" style={{ borderRadius: 28, padding: "16px 12px 12px 18px", boxShadow: "0 10px 30px rgba(0,0,0,.12)" }}>
         <label htmlFor="prompt" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Describe your design</label>
         <textarea id="prompt" ref={ref} rows={2} value={prompt} maxLength={400} enterKeyHint="send"
           onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), submit())}

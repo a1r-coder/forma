@@ -39,8 +39,26 @@ function applyTheme() {
   }
 }
 
+// How much of the screen the on-screen keyboard covers, as --kb. Telegram on iOS
+// overlays the keyboard instead of resizing the page, so read it from visualViewport.
+function trackKeyboard() {
+  const vv = window.visualViewport;
+  const update = () => {
+    const kb = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
+    const open = kb > 80;
+    document.documentElement.style.setProperty("--kb", `${open ? kb : 0}px`);
+    document.documentElement.dataset.kb = open ? "1" : "0";
+    if (open) window.scrollTo(0, 0); // keep the app from being pushed up behind the keyboard
+  };
+  vv?.addEventListener("resize", update);
+  vv?.addEventListener("scroll", update);
+  tg?.onEvent("viewportChanged", update);
+  update();
+}
+
 export function initTelegram() {
   applyTheme();
+  trackKeyboard();
   tg?.onEvent("themeChanged", applyTheme);
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
   const setInsets = () => {
