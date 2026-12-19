@@ -27,3 +27,6 @@ export const config = {
   },
 };
 export const demoPayments = () => !config.providerToken;
+// Orders are requests for now: no payment, the team calls the customer to confirm.
+// Set ORDER_PAYMENTS=on to take payment in Telegram again.
+export const orderRequests = () => process.env.ORDER_PAYMENTS !== "on";

@@ -1,6 +1,12 @@
 import { tg } from "./tg";
 import { t, lang } from "./i18n";
-import type { Allowance, Design, Order, PlanInfo, PlanPurchase, PrintSpot } from "../../shared/types";
+import type { Allowance, Chat, Design, Order, PlanInfo, PlanPurchase, PrintSpot } from "../../shared/types";
+
+export type ChatWithDesigns = Omit<Chat, "items"> & { items: ({ role: "user"; text: string; at: number } | { role: "ai"; designId: string; at: number; design: Design | null })[] };
+export type OrderDraft = {
+  designId: string; variant: string; size: string; qty: number; phone: string; address: string; prints?: PrintSpot[];
+  addressNote?: string; location?: { lat: number; lng: number }; deliveryDate?: string; deliveryWindow?: string;
+};
 
 export type OrderWithDesign = Order & { design: Design | null };
 
@@ -35,7 +41,13 @@ export const api = {
   design: (id: string) => call<Design>(`/designs/${id}`),
   createDesign: (prompt: string, product: "tee" | "hoodie", prefs?: { color?: string; placement?: string }) =>
     call<Design>("/designs", { method: "POST", body: JSON.stringify({ prompt, product, ...prefs }) }),
-  createOrder: (b: { designId: string; variant: string; size: string; qty: number; phone: string; address: string; prints?: PrintSpot[] }) =>
+  saved: () => call<Design[]>("/saved"),
+  setSaved: (id: string, on: boolean) => call<{ ids: string[] }>(`/saved/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ on }) }),
+  chats: () => call<ChatWithDesigns[]>("/chats"),
+  addChat: (chatId: string | null, items: ({ role: "user"; text: string } | { role: "ai"; designId: string })[]) =>
+    call<{ id: string; title: string }>("/chats", { method: "POST", body: JSON.stringify({ chatId, items }) }),
+  deleteChat: (id: string) => call<{ ok: boolean }>(`/chats/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  createOrder: (b: OrderDraft) =>
     call<{ order: Order; invoiceLink: string | null }>("/orders", { method: "POST", body: JSON.stringify(b) }),
   demoPay: (id: string) => call<Order>(`/orders/${id}/demo-pay`, { method: "POST" }),
   orders: () => call<OrderWithDesign[]>("/orders"),

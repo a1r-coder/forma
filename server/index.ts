@@ -4,14 +4,14 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 import { z } from "zod";
-import { config, demoPayments } from "./config.ts";
+import { config, demoPayments, orderRequests } from "./config.ts";
 import { store } from "./store.ts";
 import { requireUser } from "./auth.ts";
 import { generateDesigns, DesignError } from "./ai.ts";
 import { adminRouter } from "./admin.ts";
 import { shopRouter } from "./shop.ts";
 import { ART_DIR, checkPainting } from "./paint.ts";
-import { setupBot, sendToShop, createInvoiceLink, createPlanInvoiceLink, planActivated, botUsername, stopBot } from "./bot.ts";
+import { setupBot, sendToShop, sendRequest, createInvoiceLink, createPlanInvoiceLink, planActivated, botUsername, stopBot } from "./bot.ts";
 import { BASICS, READY, PAINTED, catalogDesign } from "./catalog.ts";
 import { clampPrint } from "../shared/spots.ts";
 import { SIZES, type Design, type Order } from "../shared/types.ts";
@@ -104,6 +104,48 @@ api.post("/designs", async (req, res) => {
 
 api.get("/designs/mine", (req, res) => res.json(store.designsBy(req.user!.id)));
 
+// Saved designs: the ones someone bookmarked, from anywhere in the app.
+const anyDesign = (id: string) => store.getDesign(id) ?? catalogDesign(id);
+api.get("/saved", (req, res) => {
+  const me = req.user!.id;
+  res.json(store.savedIds(me).map(anyDesign).filter((d): d is Design => !!d).map((d) => (d.userId === me ? d : publicDesign(d))));
+});
+api.put("/saved/:id", (req, res) => {
+  if (!anyDesign(req.params.id)) return res.status(404).json({ error: "Design not found" });
+  res.json({ ids: store.setSaved(req.user!.id, req.params.id, req.body?.on !== false) });
+});
+
+// Design chats, so a conversation is never lost. Each reply points at a saved design.
+api.get("/chats", (req, res) => {
+  const me = req.user!.id;
+  res.json(
+    store.chats(me).map((c) => ({
+      ...c,
+      items: c.items.map((i) => (i.role === "ai" ? { ...i, design: ((d) => (d && (d.userId === me ? d : publicDesign(d))) ?? null)(anyDesign(i.designId)) } : i)),
+    })),
+  );
+});
+const ChatAdd = z.object({
+  chatId: z.string().max(40).nullable(),
+  items: z
+    .array(z.union([z.object({ role: z.literal("user"), text: z.string().trim().min(1).max(400) }), z.object({ role: z.literal("ai"), designId: z.string().max(40) })]))
+    .min(1)
+    .max(4),
+});
+api.post("/chats", (req, res) => {
+  const body = ChatAdd.safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: "Bad chat message" });
+  const me = req.user!.id;
+  // replies must be the person's own designs
+  if (body.data.items.some((i) => i.role === "ai" && store.getDesign(i.designId)?.userId !== me)) return res.status(403).json({ error: "Not your design" });
+  const c = store.addChatItems(me, body.data.chatId, body.data.items.map((i) => ({ ...i, at: Date.now() })));
+  res.json({ id: c.id, title: c.title });
+});
+api.delete("/chats/:id", (req, res) => {
+  store.deleteChat(req.user!.id, req.params.id);
+  res.json({ ok: true });
+});
+
 api.get("/designs/:id", (req, res) => {
   const d = store.getDesign(req.params.id) ?? catalogDesign(req.params.id);
   if (!d) return res.status(404).json({ error: "Design not found" });
@@ -117,6 +159,10 @@ const CreateOrder = z.object({
   qty: z.number().int().min(1).max(50),
   phone: z.string().trim().min(7).max(30),
   address: z.string().trim().min(5).max(200),
+  addressNote: z.string().trim().max(200).optional(),
+  location: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).optional(),
+  deliveryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  deliveryWindow: z.string().regex(/^\d{2}:\d{2}-\d{2}:\d{2}$/).optional(),
   // where the person placed the design; each spot at most once
   prints: z
     .array(z.object({ spot: z.enum(["chest", "pocket", "back", "neck", "sleeveL", "sleeveR"]), x: z.number().finite(), y: z.number().finite(), w: z.number().finite() }))
@@ -138,15 +184,24 @@ api.post("/orders", async (req, res) => {
     size: body.data.size as Order["size"],
     qty: body.data.qty,
     amount: config.prices[d.product] * body.data.qty,
-    status: "awaiting_payment",
+    status: orderRequests() ? "requested" : "awaiting_payment",
     phone: body.data.phone,
     address: body.data.address,
+    ...(body.data.addressNote ? { addressNote: body.data.addressNote } : {}),
+    ...(body.data.location ? { location: body.data.location } : {}),
+    ...(body.data.deliveryDate ? { deliveryDate: body.data.deliveryDate } : {}),
+    ...(body.data.deliveryWindow ? { deliveryWindow: body.data.deliveryWindow } : {}),
     ...(body.data.prints && d.brief.print !== "No print" ? { prints: body.data.prints.map((p) => clampPrint(d.product, p)) } : {}),
-    history: [{ status: "awaiting_payment", at: Date.now() }],
+    history: [{ status: orderRequests() ? "requested" : "awaiting_payment", at: Date.now() }],
     createdAt: Date.now(),
   };
   store.addOrder(order);
   if (d.userId === req.user!.id) store.updateDesign(d.id, { chosen: body.data.variant });
+  // No payment: the team gets the request and calls the customer.
+  if (orderRequests()) {
+    void sendRequest(order);
+    return res.json({ order, invoiceLink: null });
+  }
   let invoiceLink: string | null = null;
   if (!demoPayments()) {
     try {

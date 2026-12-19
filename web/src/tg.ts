@@ -17,6 +17,15 @@ interface WebApp {
   colorScheme?: "light" | "dark";
   openInvoice?(url: string, cb: (status: "paid" | "cancelled" | "failed" | "pending") => void): void;
   openTelegramLink?(url: string): void;
+  // Bot API 8.0: the phone's location, after the person allows it
+  LocationManager?: {
+    isInited: boolean;
+    isLocationAvailable: boolean;
+    init(cb?: () => void): void;
+    getLocation(cb: (loc: { latitude: number; longitude: number } | null) => void): void;
+  };
+  // asks the person to share their Telegram phone number
+  requestContact?(cb: (shared: boolean, res?: { responseUnsafe?: { contact?: { phone_number?: string } } }) => void): void;
   BackButton?: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
   HapticFeedback?: { impactOccurred(s: "light" | "medium" | "soft"): void; notificationOccurred(s: "success" | "error"): void };
   initDataUnsafe?: { start_param?: string; user?: { first_name?: string; language_code?: string } };
