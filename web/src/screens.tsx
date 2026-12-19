@@ -668,15 +668,7 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
       )}
 
       <div className="card composer" style={{ borderRadius: 28, padding: "16px 12px 12px 18px", boxShadow: "0 10px 30px rgba(0,0,0,.12)" }}>
-        <div className="row" role="radiogroup" aria-label={t("Style")} style={{ gap: 6, marginBottom: 10 }}>
-          {(["vector", "painted"] as const).map((st) => (
-            <button key={st} role="radio" aria-checked={prefs.style === st} onClick={() => setStyle(st)} className="pill"
-              style={{ height: 32, fontSize: 13, ...(prefs.style === st ? { background: "var(--ink)", color: "var(--on-ink)", borderColor: "var(--ink)" } : {}) }}>
-              {st === "vector" ? t("Vector") : t("Painted")}
-            </button>
-          ))}
-          <span className="small muted" style={{ marginLeft: 4 }}>{prefs.style === "painted" ? t("Paintings, photos, illustrations") : t("Clean patterns and lettering")}</span>
-        </div>
+        <EnginePicker value={prefs.style ?? "vector"} onChange={setStyle} />
         <label htmlFor="prompt" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{chatting ? t("Ask for a change") : t("Describe your design")}</label>
         <textarea id="prompt" ref={ref} rows={chatting ? 1 : 2} value={prompt} maxLength={400} enterKeyHint="send"
           onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), send())}
@@ -718,7 +710,53 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
   );
 }
 
-// Playful status words while Forma works, the way Claude shows "Thinking…".
+// Which AI designs: Claude (clean vector prints) or Higgsfield AI (paintings).
+// A small dropdown in the chat box, like a model picker, with each one's logo.
+const ENGINES = [
+  { key: "vector" as const, name: "Claude", logo: "/brand/claude.svg", hint: "Clean patterns and lettering" },
+  { key: "painted" as const, name: "Higgsfield AI", logo: "/brand/higgsfield.png", hint: "Paintings and illustrations" },
+];
+function EngineLogo({ e, size }: { e: (typeof ENGINES)[number]; size: number }) {
+  const [broken, setBroken] = useState(false);
+  if (broken) {
+    // stand-in until the logo file is there
+    return <span aria-hidden="true" style={{ width: size, height: size, borderRadius: size / 3.5, background: "var(--ink)", color: "var(--on-ink)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: size * 0.55, fontWeight: 700, flex: "none" }}>{e.name[0]}</span>;
+  }
+  return <img src={e.logo} alt="" width={size} height={size} onError={() => setBroken(true)} style={{ width: size, height: size, borderRadius: size / 3.5, objectFit: "contain", flex: "none", display: "block" }} />;
+}
+function EnginePicker({ value, onChange }: { value: "vector" | "painted"; onChange: (v: "vector" | "painted") => void }) {
+  const [open, setOpen] = useState(false);
+  const cur = ENGINES.find((e) => e.key === value) ?? ENGINES[0];
+  return (
+    <div style={{ position: "relative", marginBottom: 10 }}>
+      <button className="pill" aria-haspopup="listbox" aria-expanded={open} aria-label={`${t("Designer")}: ${cur.name}`} onClick={() => (haptic(), setOpen(!open))} style={{ height: 34, gap: 8, padding: "0 10px 0 8px", fontSize: 14, fontWeight: 600 }}>
+        <EngineLogo e={cur} size={20} />
+        {cur.name}
+        <Icon name="down" size={14} stroke={2.2} />
+      </button>
+      {open && (
+        <>
+          <button aria-label={t("Close")} onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, background: "transparent", border: "none", zIndex: 4 }} />
+          <div className="card drop" role="listbox" aria-label={t("Designer")} style={{ position: "absolute", left: -6, bottom: "calc(100% + 8px)", zIndex: 5, width: 290, padding: 6, background: "var(--surface)", backdropFilter: "none", boxShadow: "0 20px 50px rgba(0,0,0,.25)" }}>
+            {ENGINES.map((e) => (
+              <button key={e.key} role="option" aria-selected={e.key === value} onClick={() => (onChange(e.key), setOpen(false))}
+                className="row" style={{ width: "100%", minHeight: 56, padding: "6px 10px", gap: 12, border: "none", borderRadius: 14, background: e.key === value ? "var(--soft)" : "none", cursor: "pointer", textAlign: "left", color: "var(--ink)" }}>
+                <EngineLogo e={e} size={32} />
+                <span className="col grow" style={{ gap: 2 }}>
+                  <span style={{ fontSize: 15, fontWeight: 600 }}>{e.name}</span>
+                  <span className="small muted">{t(e.hint)}</span>
+                </span>
+                {e.key === value && <Icon name="check" size={18} stroke={2.4} />}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// Playful status words while Forma works// Playful status words while Forma works, the way Claude shows "Thinking…".
 const pickWord = (not?: string) => {
   const words = WHIMSY[lang];
   let w = not;

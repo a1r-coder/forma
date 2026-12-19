@@ -439,6 +439,8 @@ const D: Record<string, Entry> = {
   "Watercolour Registan at golden hour": ["Регистан акварелью на закате", "Oltin soatdagi Registon, akvarel"],
   // Design style switch and painted takes
   "Style": ["Стиль", "Uslub"],
+  "Designer": ["Дизайнер", "Dizayner"],
+  "Paintings and illustrations": ["Живопись и иллюстрации", "Rasm va illyustratsiyalar"],
   "Vector": ["Вектор", "Vektor"],
   "Painted": ["Рисунок", "Rasm"],
   "Paintings, photos, illustrations": ["Живопись, фото, иллюстрации", "Rasm, foto, illyustratsiya"],
