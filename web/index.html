@@ -6,9 +6,11 @@
     <title>Forma</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <script>
-      // Outside Telegram, the bare address shows the landing page; links with
-      // a query (?browse=1, ?order=…) still open the app in the browser.
-      if (!(window.Telegram && Telegram.WebApp && Telegram.WebApp.initData) && !location.hash.includes("tgWebAppData") && location.pathname === "/" && !location.search) location.replace("/welcome");
+      // The app only runs inside Telegram. In a browser, every address shows the
+      // landing page instead (local development on this computer excepted).
+      var inTelegram = !!(window.Telegram && Telegram.WebApp && Telegram.WebApp.initData) || location.hash.indexOf("tgWebAppData") !== -1;
+      var dev = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+      if (!inTelegram && !dev) location.replace("/welcome");
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@1,500&family=Inter:wght@400;500;600;700&display=swap" />

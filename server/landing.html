@@ -135,7 +135,6 @@
   <a class="logo pad" href="/welcome" aria-label="Forma home">forma</a>
   <nav aria-label="Forma">
     <a class="cell hide-m" href="#how"><span class="no">01</span><span data-t="navHow">How it works</span></a>
-    <a class="cell hide-s" href="/?browse=1" data-t="browse">Browse designs</a>
     <div class="cell langs" role="group" aria-label="Language">
       <button data-lang="en">EN</button><button data-lang="ru">RU</button><button data-lang="uz">UZ</button>
     </div>
@@ -220,7 +219,7 @@
     <p class="giant logo" style="font-style: italic">forma</p>
     <div class="links">
       <a class="link tg" href="https://t.me/tryforma_bot" target="_blank" rel="noopener"><span data-t="start">Start in Telegram</span> (↗)</a>
-      <a class="link quiet" href="/?browse=1"><span data-t="browse">Browse designs</span> (→)</a>
+      <a class="link quiet" href="#how"><span data-t="how">How it works</span> (↑)</a>
     </div>
   </section>
 </main>
@@ -333,16 +332,18 @@
   };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
+  let botUrl = "https://t.me/tryforma_bot";
   fetch("/api/public/config").then((r) => r.json()).then((c) => {
     prices = c.prices;
-    if (c.bot) document.querySelectorAll("a.tg").forEach((a) => (a.href = `https://t.me/${c.bot}`));
+    if (c.bot) botUrl = `https://t.me/${c.bot}`;
+    document.querySelectorAll("a.tg").forEach((a) => (a.href = botUrl));
     apply();
   }).catch(() => {});
   fetch("/api/feed").then((r) => r.json()).then((f) => {
     const designs = f.designs.filter((d) => d.variants?.length);
     document.getElementById("gallery").innerHTML = designs.slice(0, 10).map((d) => {
       const v = d.variants.find((x) => x.key === d.chosen) || d.variants[0];
-      return `<a class="card" href="/?browse=1" style="background:${tint(v.garmentColor)}">${art(v, d.product)}<b>${esc(v.name)}</b><span data-t="${d.product === "hoodie" ? "hoodie" : "tee"}">${d.product === "hoodie" ? "Hoodie" : "T-shirt"}</span></a>`;
+      return `<a class="card tg" href="${botUrl}" target="_blank" rel="noopener" style="background:${tint(v.garmentColor)}">${art(v, d.product)}<b>${esc(v.name)}</b><span data-t="${d.product === "hoodie" ? "hoodie" : "tee"}">${d.product === "hoodie" ? "Hoodie" : "T-shirt"}</span></a>`;
     }).join("");
     apply();
   }).catch(() => {});
