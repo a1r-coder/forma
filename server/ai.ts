@@ -94,7 +94,67 @@ export class DesignError extends Error {}
 
 const LANGUAGE: Record<string, string> = { ru: "Russian", uz: "Uzbek in Latin script" };
 
-export async function generateDesigns(prompt: string, product: Product, prefs: { color?: string; placement?: string } = {}, lang?: string) {
+// "vector": Claude draws clean SVG prints (and paints only when asked).
+// "painted": Higgsfield paints three versions straight from the words, no Claude needed.
+export type DesignStyle = "vector" | "painted";
+type Prefs = { color?: string; placement?: string; style?: DesignStyle };
+
+export async function generateDesigns(prompt: string, product: Product, prefs: Prefs = {}, lang?: string) {
+  if (prefs.style === "painted" && paintingOn()) return paintedDesigns(prompt, product, prefs);
+  try {
+    return await claudeDesigns(prompt, product, prefs, lang);
+  } catch (e) {
+    // Claude unavailable (no credit, outage): paint with Higgsfield instead, if it's set up.
+    if (e instanceof DesignError || !paintingOn()) throw e;
+    console.error("Claude designer failed, painting with Higgsfield instead:", (e as Error).message);
+    return paintedDesigns(prompt, product, prefs);
+  }
+}
+
+const lum = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+};
+const TAKES = [
+  { name: "Bold print", description: "A bold graphic print in a few strong colours.", style: "bold flat graphic screen-print style, a few strong colours, clean confident shapes" },
+  { name: "Painted", description: "A detailed painted version, rich in colour and texture.", style: "detailed hand-painted illustration, rich colour and brush texture" },
+  { name: "Line art", description: "A light, elegant line drawing.", style: "elegant fine line-art drawing with a few small colour accents" },
+];
+
+// Three takes painted by Higgsfield. Each sits on pure black (dark blanks) or pure white
+// (light blanks) so it blends into the fabric.
+async function paintedDesigns(prompt: string, product: Product, prefs: Prefs) {
+  const colors = prefs.color ? [prefs.color, prefs.color, prefs.color] : [BLANKS.black, BLANKS.white, BLANKS.navy];
+  const item = product === "hoodie" ? "hoodie" : "T-shirt";
+  const results = await Promise.allSettled(
+    TAKES.map((take, i) => {
+      const dark = lum(colors[i]) < 128;
+      return paint(
+        `Print artwork for a ${item}: ${prompt}. Style: ${take.style}. Square, centred composition filling most of the square, on a completely flat pure ${dark ? "black #000000" : "white #FFFFFF"} background with nothing else around it. No T-shirt, no mockup, no person wearing it, no frame, no border, no watermark. Only include lettering if the description asks for words, spelled exactly.`,
+      );
+    }),
+  );
+  const keys = ["A", "B", "C"] as const;
+  const variants: Variant[] = [];
+  results.forEach((r, i) => {
+    if (r.status !== "fulfilled") return void console.error("paint", keys[i], (r.reason as Error).message);
+    variants.push({
+      key: keys[variants.length],
+      name: TAKES[i].name,
+      description: TAKES[i].description,
+      garmentColor: colors[i],
+      inkColors: [],
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"></svg>',
+      image: r.value,
+      placement: "chest",
+    });
+  });
+  if (!variants.length) throw new DesignError("Painting didn't work this time. Please try again.");
+  const motif = prompt.split(/\s+/).slice(0, 3).join(" ");
+  return { brief: { palette: "Full colour", motif, print: "DTF · full colour" }, variants };
+}
+
+async function claudeDesigns(prompt: string, product: Product, prefs: Prefs = {}, lang?: string) {
   const language = LANGUAGE[lang?.slice(0, 2) ?? ""];
   const response = await client.beta.messages.create({
     model: "claude-opus-5-5",

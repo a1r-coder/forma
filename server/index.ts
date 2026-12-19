@@ -71,6 +71,7 @@ const CreateDesign = z.object({
   product: z.enum(["tee", "hoodie"]),
   color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
   placement: z.enum(["chest", "sleeves", "hem"]).optional(),
+  style: z.enum(["vector", "painted"]).optional(),
 });
 api.post("/designs", async (req, res) => {
   const body = CreateDesign.safeParse(req.body);
@@ -79,7 +80,7 @@ api.post("/designs", async (req, res) => {
   const from = store.spendDesign(req.user!.id);
   if (!from) return res.status(402).json({ error: "You've used your free designs.", code: "limit", allowance: store.allowance(req.user!.id) });
   try {
-    const out = await generateDesigns(body.data.prompt, body.data.product, { color: body.data.color, placement: body.data.placement }, store.userLang(req.user!.id));
+    const out = await generateDesigns(body.data.prompt, body.data.product, { color: body.data.color, placement: body.data.placement, style: body.data.style }, store.userLang(req.user!.id));
     const design: Design = {
       id: crypto.randomUUID().slice(0, 8),
       userId: req.user!.id,

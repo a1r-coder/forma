@@ -437,6 +437,19 @@ const D: Record<string, Entry> = {
   "Humo bird": ["Птица Хумо", "Humo qushi"],
   "Crimson · rose": ["Багрянец · роза", "Qirmizi · atirgul"],
   "Watercolour Registan at golden hour": ["Регистан акварелью на закате", "Oltin soatdagi Registon, akvarel"],
+  // Design style switch and painted takes
+  "Style": ["Стиль", "Uslub"],
+  "Vector": ["Вектор", "Vektor"],
+  "Painted": ["Рисунок", "Rasm"],
+  "Paintings, photos, illustrations": ["Живопись, фото, иллюстрации", "Rasm, foto, illyustratsiya"],
+  "Clean patterns and lettering": ["Чёткие узоры и надписи", "Aniq naqsh va yozuvlar"],
+  "Bold print": ["Яркий принт", "Yorqin bosma"],
+  "A bold graphic print in a few strong colours.": ["Яркий графичный принт в нескольких сильных цветах.", "Bir necha kuchli rangdagi yorqin grafik bosma."],
+  "A detailed painted version, rich in colour and texture.": ["Детальная живописная версия, богатая цветом и фактурой.", "Rang va tekstura boy batafsil rasm varianti."],
+  "Line art": ["Линейный рисунок", "Chiziqli rasm"],
+  "A light, elegant line drawing.": ["Лёгкий изящный рисунок линиями.", "Yengil, nafis chiziqli rasm."],
+  "Full colour": ["Полноцветный", "To'liq rangli"],
+  "Painting didn't work this time. Please try again.": ["Рисунок не получился. Попробуйте ещё раз.", "Rasm chiqmadi. Qayta urinib ko'ring."],
 };
 
 export function t(s: string, vars?: Record<string, string | number>): string {

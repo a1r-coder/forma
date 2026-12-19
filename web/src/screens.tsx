@@ -25,6 +25,7 @@ export type Route =
 export interface Prefs {
   color?: string;
   placement?: Placement;
+  style?: "vector" | "painted"; // vector: clean prints by Claude; painted: Higgsfield paints them
 }
 
 export type Rect = { top: number; left: number; width: number; height: number };
@@ -569,7 +570,8 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
   const [product, setProduct] = useState<Product>(pr0);
   const [open, setOpen] = useState(false);
   const [options, setOptions] = useState(false);
-  const [prefs, setPrefs] = useState<Prefs>({});
+  const [prefs, setPrefs] = useState<Prefs>(() => ({ style: localStorage.getItem("forma.style") === "painted" ? "painted" : "vector" }));
+  const setStyle = (style: "vector" | "painted") => (haptic(), localStorage.setItem("forma.style", style), setPrefs((p) => ({ ...p, style })));
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const ref = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -624,7 +626,7 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
 
   const colourName = ((n) => n && t(n))(BLANK_COLOURS.find((c) => c.hex === prefs.color)?.name);
   return (
-    <div className="screen" style={{ minHeight: "100%", display: "flex", flexDirection: "column", paddingBottom: "calc(var(--bottom) + 170px)" }}>
+    <div className="screen" style={{ minHeight: "100%", display: "flex", flexDirection: "column", paddingBottom: "calc(var(--bottom) + 214px)" }}>
       <div className="row chat-head" style={{ justifyContent: "center" }}>
         <button className="search" style={{ flex: "none", fontWeight: 600, padding: "0 14px 0 8px", cursor: "pointer" }} aria-expanded={open} onClick={() => !chatting && setOpen(!open)}>
           <Badge kind={lastDesign?.product ?? product} />{chatting ? t("Studio") : t(product === "hoodie" ? "Design a hoodie" : "Design a T-shirt")}{!chatting && <Icon name="down" size={16} stroke={2} />}
@@ -666,6 +668,15 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
       )}
 
       <div className="card composer" style={{ borderRadius: 28, padding: "16px 12px 12px 18px", boxShadow: "0 10px 30px rgba(0,0,0,.12)" }}>
+        <div className="row" role="radiogroup" aria-label={t("Style")} style={{ gap: 6, marginBottom: 10 }}>
+          {(["vector", "painted"] as const).map((st) => (
+            <button key={st} role="radio" aria-checked={prefs.style === st} onClick={() => setStyle(st)} className="pill"
+              style={{ height: 32, fontSize: 13, ...(prefs.style === st ? { background: "var(--ink)", color: "var(--on-ink)", borderColor: "var(--ink)" } : {}) }}>
+              {st === "vector" ? t("Vector") : t("Painted")}
+            </button>
+          ))}
+          <span className="small muted" style={{ marginLeft: 4 }}>{prefs.style === "painted" ? t("Paintings, photos, illustrations") : t("Clean patterns and lettering")}</span>
+        </div>
         <label htmlFor="prompt" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{chatting ? t("Ask for a change") : t("Describe your design")}</label>
         <textarea id="prompt" ref={ref} rows={chatting ? 1 : 2} value={prompt} maxLength={400} enterKeyHint="send"
           onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), send())}
