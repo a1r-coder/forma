@@ -40,8 +40,34 @@ export function approveLogin(code: string, user: { id: number }): { result: "ok"
   return { result: "ok", role: l.role };
 }
 
+// The owner's own login for /admin: a username and password kept only in the
+// server's settings (ADMIN_USERNAME, ADMIN_PASSWORD), never in the code.
+// Changing either one logs every open admin session out.
+const MIN_PASSWORD = 12;
+const ownerKey = (): string | null => {
+  const u = process.env.ADMIN_USERNAME ?? "", p = process.env.ADMIN_PASSWORD ?? "";
+  if (!u || p.length < MIN_PASSWORD) return null;
+  return crypto.createHash("sha256").update(`${u}\n${p}`).digest("hex").slice(0, 16);
+};
+const same = (a: string, b: string) => {
+  const x = crypto.createHash("sha256").update(a).digest(), y = crypto.createHash("sha256").update(b).digest();
+  return crypto.timingSafeEqual(x, y);
+};
+// Wrong guesses: 5 per address and 30 in total per 15 minutes, then the door stays shut until the window passes.
+const WINDOW = 15 * 60 * 1000;
+const fails = new Map<string, number[]>();
+const recent = (key: string) => (fails.get(key) ?? []).filter((t) => Date.now() - t < WINDOW);
+const lockedOut = (ip: string) => recent(ip).length >= 5 || recent("*").length >= 30;
+const failed = (ip: string) => {
+  fails.set(ip, [...recent(ip), Date.now()]);
+  fails.set("*", [...recent("*"), Date.now()]);
+};
+export const OWNER_ID = -1; // the password login, as opposed to a Telegram account
+
 // Adds the login routes for one page to its router and returns a guard for its data routes.
-export function webLogin(router: express.Router, role: Role, page: string) {
+// "password": only the owner's username and password open it (/admin).
+// "telegram": allowed Telegram accounts log in through the bot (/shop).
+export function webLogin(router: express.Router, role: Role, page: string, how: "password" | "telegram" = "telegram") {
   const cookie = `forma_${role}`;
   const userFrom = (req: express.Request): number | null => {
     const raw = (req.header("cookie") ?? "").split(/;\s*/).find((c) => c.startsWith(`${cookie}=`))?.slice(cookie.length + 1);
@@ -50,6 +76,10 @@ export function webLogin(router: express.Router, role: Role, page: string) {
     const want = sign(`${r}.${id}.${exp}`);
     if (r !== role || !mac || mac.length !== want.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(want))) return null;
     if (Number(exp) < Date.now()) return null;
+    if (how === "password") {
+      const key = ownerKey();
+      return key && id === `owner-${key}` ? OWNER_ID : null;
+    }
     return canOpen(role, Number(id)) ? Number(id) : null; // taken off the list = logged out
   };
   const setCookie = (res: express.Response, value: string, maxAge: number) =>
@@ -62,17 +92,36 @@ export function webLogin(router: express.Router, role: Role, page: string) {
   router.get("/me", (req, res) => {
     const id = userFrom(req);
     if (!id) return res.status(401).json({ error: "Log in with Telegram." });
+    if (id === OWNER_ID) return res.json({ id, name: process.env.ADMIN_USERNAME ?? "Admin" });
     const u = store.user(id);
     res.json({ id, name: u?.name ?? "Forma", username: u?.username });
   });
-  router.post("/login", (_req, res) => {
+  if (how === "password") {
+    router.post("/login/password", (req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      const ip = req.ip ?? "?";
+      if (lockedOut(ip)) return res.status(429).json({ error: "Too many wrong tries. Wait 15 minutes and try again." });
+      const key = ownerKey();
+      if (!key) return res.status(503).json({ error: "The admin login isn't set up on the server yet." });
+      const u = String(req.body?.username ?? ""), p = String(req.body?.password ?? "");
+      const ok = same(u, process.env.ADMIN_USERNAME ?? "") && same(p, process.env.ADMIN_PASSWORD ?? "");
+      if (!ok) {
+        failed(ip);
+        return res.status(401).json({ error: "Wrong username or password." });
+      }
+      const body = `${role}.owner-${key}.${Date.now() + SESSION_TTL}`;
+      setCookie(res, `${body}.${sign(body)}`, SESSION_TTL);
+      res.json({ ok: true });
+    });
+  }
+  if (how === "telegram") router.post("/login", (_req, res) => {
     for (const [c, l] of logins) if (Date.now() - l.created > CODE_TTL) logins.delete(c);
     const code = crypto.randomBytes(12).toString("hex");
     logins.set(code, { role, created: Date.now() });
     const name = botUsername();
     res.json({ code, link: name ? `https://t.me/${name}?start=login_${code}` : null, dev: !bot });
   });
-  router.get("/login/:code", (req, res) => {
+  if (how === "telegram") router.get("/login/:code", (req, res) => {
     const l = logins.get(req.params.code);
     if (!l || l.role !== role || Date.now() - l.created > CODE_TTL) return res.json({ status: "expired" });
     if (!bot && !config.isProd) l.userId = 1; // no bot locally: approve as the test user

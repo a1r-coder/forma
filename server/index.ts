@@ -17,6 +17,20 @@ import { clampPrint } from "../shared/spots.ts";
 import { SIZES, type Design, type Order } from "../shared/types.ts";
 
 const app = express();
+// Railway sits in front as a proxy: trust it for the visitor's real address (used to slow down password guessing).
+app.set("trust proxy", 1);
+app.disable("x-powered-by");
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  if (config.isProd) res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  // The staff pages are never shown inside another site. (The Mini App must stay frameable: Telegram Web embeds it.)
+  if (req.path.startsWith("/admin") || req.path.startsWith("/shop")) {
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  }
+  next();
+});
 app.use(express.json({ limit: "64kb" }));
 
 const api = express.Router();

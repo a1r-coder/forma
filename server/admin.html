@@ -30,6 +30,8 @@
   .login .card { width: min(420px, 100%); padding: 32px; display: flex; flex-direction: column; gap: 14px; }
   .login h1 { margin: 8px 0 0; font-size: 26px; letter-spacing: -0.6px; }
   .login p { margin: 0; }
+  .field { height: 48px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; }
+  .field:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
   .wait { display: flex; align-items: center; gap: 10px; }
   .dot { width: 10px; height: 10px; border-radius: 999px; background: var(--blue); animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .35; } }
@@ -80,12 +82,13 @@
   <div class="card">
     <span class="logo" style="font-size: 44px">forma</span>
     <h1>Admin</h1>
-    <p class="muted">Log in with the Telegram account that runs Forma. Telegram opens the Forma bot: press Start there, then come back to this page.</p>
-    <a class="btn" id="tg" href="#" target="_blank" rel="noopener">
-      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M21.4 4.3 2.9 11.4c-1.3.5-1.3 1.2-.2 1.6l4.7 1.5 1.8 5.6c.2.6.1.9.8.9.5 0 .7-.2 1-.5l2.3-2.2 4.8 3.5c.9.5 1.5.2 1.7-.8l3.1-14.7c.3-1.3-.5-1.9-1.5-1.4ZM8.9 14.1l9.2-5.8c.4-.3.8-.1.5.2l-7.9 7.1-.3 3.3-1.5-4.8Z"/></svg>
-      Log in with Telegram
-    </a>
-    <div class="wait small muted" id="waiting" hidden><span class="dot" aria-hidden="true"></span><span>Waiting for you to press Start in Telegram…</span></div>
+    <form id="pwForm" autocomplete="on" style="display:flex;flex-direction:column;gap:12px;margin-top:6px">
+      <label class="small muted" for="user">Username</label>
+      <input class="field" id="user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      <label class="small muted" for="pass">Password</label>
+      <input class="field" id="pass" name="password" type="password" autocomplete="current-password" required>
+      <button class="btn" id="go" type="submit" style="margin-top:8px">Log in</button>
+    </form>
     <p class="small" id="loginMsg" role="status"></p>
   </div>
 </main>
@@ -152,27 +155,20 @@
   const product = (p) => (p === "hoodie" ? "Hoodie" : "T-shirt");
   const get = (url, opts) => fetch(url, { credentials: "same-origin", ...opts }).then(async (r) => ({ ok: r.ok, status: r.status, body: await r.json().catch(() => ({})) }));
 
-  /* ---------- login through the Telegram bot ---------- */
-  let polling = null;
-  async function startLogin() {
+  /* ---------- login: the owner's username and password ---------- */
+  function startLogin() {
     $("login").hidden = false; $("dash").hidden = true;
-    const r = await get("login", { method: "POST" });
-    const { code, link, dev } = r.body;
-    const a = $("tg");
-    a.href = link || "#";
-    a.onclick = () => { $("waiting").hidden = false; $("loginMsg").textContent = ""; poll(code); };
-    if (!link && !dev) $("loginMsg").textContent = "The Telegram bot isn't running right now.";
+    $("pass").value = "";
+    setTimeout(() => ($("user").value ? $("pass") : $("user")).focus(), 0);
   }
-  function poll(code) {
-    clearInterval(polling);
-    polling = setInterval(async () => {
-      const r = await get("login/" + code);
-      const s = r.body.status;
-      if (s === "ok") { clearInterval(polling); $("waiting").hidden = true; showDashboard(); }
-      else if (s === "denied") { clearInterval(polling); $("waiting").hidden = true; $("loginMsg").textContent = "That Telegram account isn't an admin of Forma."; }
-      else if (s === "expired") { clearInterval(polling); $("waiting").hidden = true; $("loginMsg").textContent = "The login link expired. Press the button again."; startLogin(); }
-    }, 2000);
-  }
+  $("pwForm").onsubmit = async (e) => {
+    e.preventDefault();
+    $("go").disabled = true; $("loginMsg").textContent = "";
+    const r = await get("login/password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: $("user").value, password: $("pass").value }) });
+    $("go").disabled = false; $("pass").value = "";
+    if (r.ok) return showDashboard();
+    $("loginMsg").textContent = r.body.error || "Couldn't log in.";
+  };
 
   /* ---------- dashboard ---------- */
   const bar = (label, n, max) => `<div class="bar"><div class="row"><span>${esc(label)}</span><b class="num">${fmt(n)}</b></div><div class="track"><div style="width:${max ? (n / max) * 100 : 0}%"></div></div></div>`;
@@ -250,7 +246,7 @@
   async function showDashboard() {
     const me = await get("me");
     if (!me.ok) return startLogin();
-    $("who").textContent = me.body.username ? "@" + me.body.username : me.body.name;
+    $("who").textContent = me.body.name;
     $("login").hidden = true; $("dash").hidden = false;
     await load();
     clearInterval(timer);
