@@ -2,7 +2,7 @@ import fs from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
 import { config } from "./config.ts";
-import type { Allowance, Design, Order, PlanPurchase } from "../shared/types.ts";
+import type { Allowance, Chat, ChatItem, Design, Order, PlanPurchase } from "../shared/types.ts";
 
 export interface User {
   id: number;
@@ -23,6 +23,8 @@ interface Data {
   users: Record<string, User>;
   plans: PlanPurchase[];
   given?: string[]; // "<set>:<user id>" for design sets already copied to someone's My designs
+  saved?: Record<string, string[]>; // user id -> design ids they saved, newest first
+  chats?: Record<string, Chat[]>; // user id -> their design chats, newest first
   seq: number;
 }
 
@@ -221,6 +223,43 @@ export const store = {
   },
   designsBy(userId: number) {
     return data.designs.filter((d) => d.userId === userId);
+  },
+  // Saved designs: any design (theirs, the feed's or the catalog's), by id.
+  savedIds(userId: number) {
+    return data.saved?.[userId] ?? [];
+  },
+  setSaved(userId: number, designId: string, on: boolean) {
+    data.saved ??= {};
+    const now = (data.saved[userId] ?? []).filter((x) => x !== designId);
+    data.saved[userId] = on ? [designId, ...now].slice(0, 500) : now;
+    save();
+    return data.saved[userId];
+  },
+  // Design chats.
+  chats(userId: number) {
+    return data.chats?.[userId] ?? [];
+  },
+  addChatItems(userId: number, chatId: string | null, items: ChatItem[]) {
+    data.chats ??= {};
+    const list = (data.chats[userId] ??= []);
+    let c = chatId ? list.find((x) => x.id === chatId) : undefined;
+    if (!c) {
+      const first = items.find((i) => i.role === "user");
+      c = { id: crypto.randomUUID().slice(0, 12), title: first && first.role === "user" ? first.text.slice(0, 80) : "Chat", items: [], updatedAt: Date.now() };
+      list.unshift(c);
+    }
+    c.items.push(...items);
+    c.items = c.items.slice(-200);
+    c.updatedAt = Date.now();
+    // newest chat first, at most 50 kept
+    data.chats[userId] = [c, ...list.filter((x) => x !== c)].slice(0, 50);
+    save();
+    return c;
+  },
+  deleteChat(userId: number, chatId: string) {
+    if (!data.chats?.[userId]) return;
+    data.chats[userId] = data.chats[userId].filter((c) => c.id !== chatId);
+    save();
   },
   nextOrderId() {
     data.seq += 1;

@@ -2,6 +2,7 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "
 import { tg, haptic } from "./tg";
 import { Toaster } from "./overlay";
 import { Placer } from "./placer";
+import { Delivery, Review } from "./flow";
 import { t } from "./i18n";
 import { api } from "./api";
 import { Feed, Create, Generating, Takes, Make, OrderView, Mine, Detail, Search, View3D, Plan, type Route, type Nav } from "./screens";
@@ -292,6 +293,8 @@ function screen(route: Route, nav: Nav) {
     case "search": return <Search nav={nav} />;
     case "plan": return <Plan nav={nav} />;
     case "place": return <Placer nav={nav} design={route.design} variant={route.variant} />;
+    case "delivery": return <Delivery nav={nav} design={route.design} variant={route.variant} draft={route.draft} />;
+    case "review": return <Review nav={nav} design={route.design} variant={route.variant} draft={route.draft} />;
     case "view3d": return <View3D nav={nav} design={route.design} variant={route.variant} />;
   }
 }

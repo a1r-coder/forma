@@ -31,6 +31,24 @@ export function setLang(l: Lang) {
 
 type Entry = [ru: string, uz: string];
 const D: Record<string, Entry> = {
+  // order requests, saved designs, chats
+  "Request sent": ["Заявка отправлена", "So'rov yuborildi"],
+  "request sent": ["заявка отправлена", "so'rov yuborildi"],
+  " · confirmed": [" · подтверждён", " · tasdiqlangan"],
+  "Thank you!": ["Спасибо!", "Rahmat!"],
+  "We'll call you.": ["Мы вам позвоним.", "Sizga qo'ng'iroq qilamiz."],
+  "Your order request is in": ["Заявка принята", "So'rovingiz qabul qilindi"],
+  "We'll call {phone} to confirm the details and how you'd like to pay. Nothing has been charged.": [
+    "Мы позвоним на {phone}, чтобы уточнить детали и способ оплаты. Деньги не списаны.",
+    "Tafsilotlar va to'lov usulini aniqlash uchun {phone} raqamiga qo'ng'iroq qilamiz. Hech narsa yechilmadi.",
+  ],
+  "Tap the bookmark on any design to keep it here.": ["Нажмите на закладку на любом дизайне, чтобы сохранить его здесь.", "Bu yerda saqlash uchun istalgan dizayndagi xatcho'pni bosing."],
+  "New chat": ["Новый чат", "Yangi chat"],
+  "Earlier chats": ["Прошлые чаты", "Oldingi chatlar"],
+  "Delete chat": ["Удалить чат", "Chatni o'chirish"],
+  "No earlier chats yet.": ["Прошлых чатов пока нет.", "Hozircha oldingi chatlar yo'q."],
+  "This design is no longer available.": ["Этот дизайн больше недоступен.", "Bu dizayn endi mavjud emas."],
+  "Interrupted. Try again.": ["Прервано. Попробуйте ещё раз.", "To'xtatildi. Qayta urinib ko'ring."],
   // navigation and common
   "Home": ["Главная", "Bosh sahifa"],
   "My designs": ["Мои дизайны", "Dizaynlarim"],

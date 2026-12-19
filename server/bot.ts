@@ -15,6 +15,7 @@ export const stopBot = async () => {
 };
 
 export const SHOP_NEXT: Partial<Record<OrderStatus, { status: OrderStatus; label: string }>> = {
+  requested: { status: "sent", label: "Confirmed" },
   sent: { status: "printing", label: "Printing" },
   printing: { status: "delivering", label: "Out for delivery" },
   delivering: { status: "delivered", label: "Delivered" },
@@ -32,7 +33,7 @@ const TEXT = {
     tee: "T-shirt",
     order: (product: string, id: string, text: string) => `Your ${product} (${id}) ${text}`,
     plan: (n: number, until: string) => `Forma Plus is on: ${n} designs until ${until}.`,
-    status: { sent: "is at the print shop", printing: "is being printed right now", delivering: "is on its way to you", delivered: "has been delivered. Enjoy it!" } as Partial<Record<OrderStatus, string>>,
+    status: { requested: "request is in. We'll call you soon to confirm it.", sent: "is confirmed and at the print shop", printing: "is being printed right now", delivering: "is on its way to you", delivered: "has been delivered. Enjoy it!" } as Partial<Record<OrderStatus, string>>,
   },
   ru: {
     start: "Опишите футболку или худи. Forma нарисует три варианта, типография в Ташкенте напечатает ваш, и он приедет на следующий день.",
@@ -43,7 +44,7 @@ const TEXT = {
     tee: "футболка",
     order: (product: string, id: string, text: string) => `Ваш заказ ${id} (${product}) ${text}`,
     plan: (n: number, until: string) => `Forma Plus подключён: ${n} дизайнов до ${until}.`,
-    status: { sent: "уже в типографии", printing: "печатается прямо сейчас", delivering: "едет к вам", delivered: "доставлен. Носите с удовольствием!" } as Partial<Record<OrderStatus, string>>,
+    status: { requested: "— заявка принята. Мы скоро позвоним, чтобы подтвердить.", sent: "подтверждён и уже в типографии", printing: "печатается прямо сейчас", delivering: "едет к вам", delivered: "доставлен. Носите с удовольствием!" } as Partial<Record<OrderStatus, string>>,
   },
   uz: {
     start: "Futbolka yoki xudini tasvirlab bering. Forma uchta variant chizadi, Toshkentdagi bosmaxona sizga tayyorlaydi va u ertasi kuni yetib keladi.",
@@ -54,7 +55,7 @@ const TEXT = {
     tee: "futbolka",
     order: (product: string, id: string, text: string) => `Buyurtmangiz ${id} (${product}) ${text}`,
     plan: (n: number, until: string) => `Forma Plus yoqildi: ${until} gacha ${n} ta dizayn.`,
-    status: { sent: "bosmaxonaga yetib keldi", printing: "hozir bosilmoqda", delivering: "sizga yo'lda", delivered: "yetkazildi. Maroqlanib kiying!" } as Partial<Record<OrderStatus, string>>,
+    status: { requested: "— so'rov qabul qilindi. Tasdiqlash uchun tez orada qo'ng'iroq qilamiz.", sent: "tasdiqlandi va bosmaxonaga yetib keldi", printing: "hozir bosilmoqda", delivering: "sizga yo'lda", delivered: "yetkazildi. Maroqlanib kiying!" } as Partial<Record<OrderStatus, string>>,
   },
 };
 
@@ -107,8 +108,14 @@ export async function advanceOrder(id: string, status: string): Promise<{ order:
   return { order: updated };
 }
 
-export async function sendToShop(o: Order) {
-  store.updateOrder(o.id, { status: "sent" });
+// A new order request (no payment): the customer hears we'll call; the shop group
+// gets the order with "contact the customer" and a button to mark it confirmed.
+export async function sendRequest(o: Order) {
+  return sendToShop(o, true);
+}
+
+export async function sendToShop(o: Order, request = false) {
+  if (!request) store.updateOrder(o.id, { status: "sent" });
   const order = store.getOrder(o.id)!;
   void notifyCustomer(order);
   if (!bot || !config.shopChatId) return;
@@ -116,13 +123,14 @@ export async function sendToShop(o: Order) {
   const variant = design?.variants.find((v) => v.key === order.variant);
   // No customer details here: phone and address are only on the shop page.
   const caption = [
-    `New order ${order.id}`,
+    request ? `New order request ${order.id} · not paid · call the customer to confirm` : `New order ${order.id}`,
     `${productName(order)} · ${order.size} · ${order.qty} pc`,
     `Blank colour: ${variant?.garmentColor ?? "?"} · ${design?.brief.print === "No print" ? "No print (plain blank)" : "Print: DTF"}`,
     ...(variant && design?.brief.print !== "No print" ? printLines(order, variant).map((l) => `• ${l}`) : []),
+    ...(order.deliveryDate ? [`Delivery: ${order.deliveryDate}${order.deliveryWindow ? `, ${order.deliveryWindow}` : ""}`] : []),
     `Delivery details are on the shop page.`,
   ].join("\n");
-  const kb = shopKeyboard(order.id, "printing");
+  const kb = shopKeyboard(order.id, request ? "sent" : "printing");
   try {
     if (variant && design && design.brief.print !== "No print") {
       // where each print goes, as a picture, before the file itself

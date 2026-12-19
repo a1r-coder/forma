@@ -111,7 +111,7 @@
       shopTitle: "Print shop", loginText: "Log in with your Telegram account. Telegram opens the Forma bot: press Start there, then come back to this page.",
       loginBtn: "Log in with Telegram", waiting: "Waiting for you to press Start in Telegram…", refresh: "Refresh", logout: "Log out", todo: "To do", done: "Delivered",
       denied: "This Telegram account can't open the shop page.", expired: "The login link expired. Press the button again.", noBot: "The Telegram bot isn't running right now.",
-      sent: "New", printing: "Printing", delivering: "Out for delivery", delivered: "Delivered", paid: "Paid",
+      requested: "Request · call to confirm", markConfirmed: "Mark confirmed", delivery: "Delivery", map: "Open map", sent: "Confirmed", printing: "Printing", delivering: "Out for delivery", delivered: "Delivered", paid: "Paid",
       markPrinting: "Mark printing", markDelivering: "Mark out for delivery", markDelivered: "Mark delivered", file: "Download print file", placement: "Where it goes",
       customer: "Customer", phone: "Phone", address: "Address", item: "Item", colour: "Blank", print: "Print", amount: "Amount", pc: "pc",
       tee: "T-shirt", hoodie: "Hoodie", chest: "chest", sleeves: "both sleeves", hem: "hem band", noPrint: "No print (plain blank)",
@@ -121,7 +121,7 @@
       shopTitle: "Типография", loginText: "Войдите через свой Telegram. Откроется бот Forma: нажмите там «Старт» и вернитесь на эту страницу.",
       loginBtn: "Войти через Telegram", waiting: "Ждём, когда вы нажмёте «Старт» в Telegram…", refresh: "Обновить", logout: "Выйти", todo: "В работе", done: "Доставлены",
       denied: "У этого аккаунта Telegram нет доступа к странице типографии.", expired: "Ссылка для входа устарела. Нажмите кнопку ещё раз.", noBot: "Бот Telegram сейчас не работает.",
-      sent: "Новый", printing: "Печатается", delivering: "В пути", delivered: "Доставлен", paid: "Оплачен",
+      requested: "Заявка · позвонить", markConfirmed: "Подтвердили", delivery: "Доставка", map: "Открыть карту", sent: "Подтверждён", printing: "Печатается", delivering: "В пути", delivered: "Доставлен", paid: "Оплачен",
       markPrinting: "Начали печать", markDelivering: "Передали в доставку", markDelivered: "Доставлен", file: "Скачать файл для печати", placement: "Где печатать",
       customer: "Клиент", phone: "Телефон", address: "Адрес", item: "Изделие", colour: "Цвет", print: "Печать", amount: "Сумма", pc: "шт",
       tee: "Футболка", hoodie: "Худи", chest: "грудь", sleeves: "оба рукава", hem: "полоса по низу", noPrint: "Без принта",
@@ -131,7 +131,7 @@
       shopTitle: "Bosmaxona", loginText: "Telegram akkauntingiz orqali kiring. Forma boti ochiladi: u yerda «Start»ni bosing va shu sahifaga qayting.",
       loginBtn: "Telegram orqali kirish", waiting: "Telegramda «Start»ni bosishingizni kutyapmiz…", refresh: "Yangilash", logout: "Chiqish", todo: "Ishda", done: "Yetkazilgan",
       denied: "Bu Telegram akkauntida bosmaxona sahifasiga kirish huquqi yo'q.", expired: "Kirish havolasi eskirdi. Tugmani yana bosing.", noBot: "Telegram boti hozir ishlamayapti.",
-      sent: "Yangi", printing: "Bosilmoqda", delivering: "Yo'lda", delivered: "Yetkazildi", paid: "To'langan",
+      requested: "So'rov · qo'ng'iroq qiling", markConfirmed: "Tasdiqladik", delivery: "Yetkazish", map: "Xaritani ochish", sent: "Tasdiqlangan", printing: "Bosilmoqda", delivering: "Yo'lda", delivered: "Yetkazildi", paid: "To'langan",
       markPrinting: "Bosishni boshladik", markDelivering: "Yetkazishga berdik", markDelivered: "Yetkazildi", file: "Bosma faylini yuklab olish", placement: "Qayerga bosiladi",
       customer: "Mijoz", phone: "Telefon", address: "Manzil", item: "Mahsulot", colour: "Rang", print: "Bosma", amount: "Summa", pc: "dona",
       tee: "Futbolka", hoodie: "Xudi", chest: "ko'krak", sleeves: "ikkala yeng", hem: "etak bo'ylab", noPrint: "Bosmasiz",
@@ -176,7 +176,7 @@
   /* ---------- orders ---------- */
   let orders = null;
   let tab = "todo";
-  const MARK = { printing: "markPrinting", delivering: "markDelivering", delivered: "markDelivered" };
+  const MARK = { sent: "markConfirmed", printing: "markPrinting", delivering: "markDelivering", delivered: "markDelivered" };
   const ago = (ts) => new Date(ts).toLocaleString(lang === "en" ? [] : lang === "ru" ? "ru-RU" : "uz-Latn-UZ", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   function card(o) {
     const d = o.design;
@@ -199,7 +199,8 @@
         <dt>${t("print")}</dt><dd>${print}</dd>
         <dt>${t("customer")}</dt><dd>${esc(o.name) || "—"}</dd>
         <dt>${t("phone")}</dt><dd>${o.phone ? `<a class="phone" href="tel:${esc(o.phone.replace(/[^+\d]/g, ""))}">${esc(o.phone)}</a>` : "—"}</dd>
-        <dt>${t("address")}</dt><dd>${esc(o.address) || "—"} ${o.address ? `<button class="btn light copy" data-copy="${esc(o.address)}" style="min-height:30px; padding:0 10px; font-size:12px; margin-left:4px">${t("copy")}</button>` : ""}</dd>
+        ${o.delivery ? `<dt>${t("delivery")}</dt><dd>${esc(o.delivery)}</dd>` : ""}
+        <dt>${t("address")}</dt><dd>${esc(o.address) || "—"}${o.addressNote ? `<br><span class="small muted">${esc(o.addressNote)}</span>` : ""}${o.location ? ` <a class="btn light" target="_blank" rel="noopener" href="https://yandex.uz/maps/?pt=${o.location.lng},${o.location.lat}&z=17&l=map" style="min-height:30px; padding:0 10px; font-size:12px; margin-left:4px">${t("map")}</a>` : ""} ${o.address ? `<button class="btn light copy" data-copy="${esc(o.address)}" style="min-height:30px; padding:0 10px; font-size:12px; margin-left:4px">${t("copy")}</button>` : ""}</dd>
       </dl>
       <div class="actions">
         ${d && (d.svg || d.image) ? `<a class="btn light" href="orders/${encodeURIComponent(o.id)}/placement.jpg" target="_blank" rel="noopener">${t("placement")}</a>` : ""}

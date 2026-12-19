@@ -2,9 +2,11 @@ export type Product = "tee" | "hoodie";
 export type Size = "S" | "M" | "L" | "XL" | "XXL";
 export const SIZES: Size[] = ["S", "M", "L", "XL", "XXL"];
 
-export type OrderStatus = "awaiting_payment" | "paid" | "sent" | "printing" | "delivering" | "delivered" | "cancelled";
+// "requested": the person sent an order request (no payment yet); the team calls
+// them to confirm, then the order moves to the print shop ("sent").
+export type OrderStatus = "requested" | "awaiting_payment" | "paid" | "sent" | "printing" | "delivering" | "delivered" | "cancelled";
 export const STATUS_STEPS: { key: OrderStatus; label: string }[] = [
-  { key: "paid", label: "Paid" },
+  { key: "requested", label: "Request sent" },
   { key: "sent", label: "Sent to the print shop" },
   { key: "printing", label: "Printing" },
   { key: "delivering", label: "Out for delivery" },
@@ -60,6 +62,10 @@ export interface Order {
   address?: string;
   phone?: string;
   prints?: PrintSpot[]; // where the design goes; missing on older orders (chest, or the design's own placement)
+  location?: { lat: number; lng: number }; // the pin they dropped on the map
+  addressNote?: string; // flat, entrance, floor, landmark
+  deliveryDate?: string; // YYYY-MM-DD, Tashkent time
+  deliveryWindow?: string; // "10:00-13:00"
   history: { status: OrderStatus; at: number }[];
   createdAt: number;
 }
@@ -84,4 +90,13 @@ export interface PlanPurchase {
   status: "awaiting_payment" | "paid";
   createdAt: number;
   paidAt?: number;
+}
+
+// The design chat, kept on the server so it survives a reset or a new phone.
+export type ChatItem = { role: "user"; text: string; at: number } | { role: "ai"; designId: string; at: number };
+export interface Chat {
+  id: string;
+  title: string; // the first message
+  items: ChatItem[];
+  updatedAt: number;
 }
