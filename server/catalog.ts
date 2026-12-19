@@ -51,7 +51,7 @@ const p = (key: Variant["key"], file: string, name: string, description: string,
   image: `/catalog/${file}.webp`,
   placement: "chest",
 });
-const PAINTED: Design[] = [
+export const PAINTED: Design[] = [
   item("registan-painted", "tee", "Oil painting of the Registan in Samarkand at golden hour", { palette: "Amber · turquoise", motif: "Registan", print: FULL }, [
     p("A", "registan-a", "Registan, golden hour", "The three madrasas in warm evening light, thick oil brushwork.", "#1C1D1F"),
     p("B", "registan-b", "Registan by moonlight", "The same square at night, gold portals under a full moon.", "#2F4A6B"),

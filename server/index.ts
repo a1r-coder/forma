@@ -12,7 +12,7 @@ import { adminRouter } from "./admin.ts";
 import { shopRouter } from "./shop.ts";
 import { ART_DIR } from "./paint.ts";
 import { setupBot, sendToShop, createInvoiceLink, createPlanInvoiceLink, planActivated, botUsername, stopBot } from "./bot.ts";
-import { BASICS, READY, catalogDesign } from "./catalog.ts";
+import { BASICS, READY, PAINTED, catalogDesign } from "./catalog.ts";
 import { SIZES, type Design, type Order } from "../shared/types.ts";
 
 const app = express();
@@ -227,6 +227,12 @@ if (config.isProd) {
 
 const server = app.listen(config.port, () => console.log(`Forma API on :${config.port}`));
 setupBot();
+
+// The painted Uzbek designs also go into each admin's My designs (once).
+for (const id of config.adminIds) {
+  const n = store.giveDesigns(id, "painted-uz", PAINTED);
+  if (n) console.log(`Added ${n} painted designs to My designs of admin ${id}`);
+}
 
 // Railway stops the old copy with SIGTERM on every deploy. Exit cleanly so that
 // isn't reported as a crash.

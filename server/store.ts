@@ -22,6 +22,7 @@ interface Data {
   orders: Order[];
   users: Record<string, User>;
   plans: PlanPurchase[];
+  given?: string[]; // "<set>:<user id>" for design sets already copied to someone's My designs
   seq: number;
 }
 
@@ -185,6 +186,19 @@ export const store = {
     u.planLeft = (on ? u.planLeft ?? 0 : 0) + config.plan.designs;
     save();
     return true;
+  },
+  // Copies a set of ready-made designs into someone's My designs, once per person:
+  // a restart never adds them again, and a design they delete stays deleted.
+  giveDesigns(userId: number, set: string, designs: Design[]) {
+    const mark = `${set}:${userId}`;
+    data.given ??= [];
+    if (data.given.includes(mark)) return 0;
+    const now = Date.now();
+    const copies = designs.map((d, i) => ({ ...d, id: `${d.id.replace(/^cat-/, "")}-${userId}`, userId, author: "Forma", createdAt: now - i }));
+    data.designs.unshift(...copies.filter((c) => !data.designs.some((x) => x.id === c.id)));
+    data.given.push(mark);
+    save();
+    return copies.length;
   },
   addDesign(d: Design) {
     data.designs.unshift(d);
