@@ -101,15 +101,28 @@ type Prefs = { color?: string; placement?: string; style?: DesignStyle };
 
 // signal: aborted when the person presses Stop; every AI call stops with it.
 export async function generateDesigns(prompt: string, product: Product, prefs: Prefs = {}, lang?: string, signal?: AbortSignal) {
-  if (prefs.style === "painted" && paintingOn()) return paintedDesigns(prompt, product, prefs, signal);
+  // Image models garble lettering ("Ikki muhandis" came out as "kkichi muhundis"), so
+  // anything with words to print is drawn as vector type, which spells them exactly.
+  const words = letteringIn(prompt);
+  if (prefs.style === "painted" && paintingOn() && !words) return paintedDesigns(prompt, product, prefs, signal);
   try {
-    return await claudeDesigns(prompt, product, prefs, lang, signal);
+    return await claudeDesigns(prompt, product, prefs, lang, signal, words);
   } catch (e) {
     // Claude unavailable (no credit, outage): paint with Higgsfield instead, if it's set up.
     if (e instanceof DesignError || !paintingOn() || signal?.aborted) throw e;
     console.error("Claude designer failed, painting with Higgsfield instead:", (e as Error).message);
     return paintedDesigns(prompt, product, prefs, signal);
   }
+}
+
+// Does the idea ask for words on the print? Returns the exact words when they are
+// quoted, true when it asks for text without quoting it, else false.
+const QUOTED = /["“”«»„]\s*([^"“”«»„]{1,60}?)\s*["“”«»„]/g;
+const WORDY = /\b(text|texts|words?|written|write|writing|lettering|letters|slogan|quote|caption|typography|font|name|says?|saying|inscription)\b|надпис|текст|слова|слово|написа|шрифт|\b(yozuv|yozilgan|yozing|yozib|matn|so['‘’`]z|shior|ism|ismi|ismim)\b/i;
+export function letteringIn(prompt: string): string[] | true | false {
+  const quoted = [...prompt.matchAll(QUOTED)].map((m) => m[1].trim()).filter(Boolean);
+  if (quoted.length) return quoted;
+  return WORDY.test(prompt) ? true : false;
 }
 
 const lum = (hex: string) => {
@@ -148,7 +161,7 @@ async function paintedDesigns(prompt: string, product: Product, prefs: Prefs, si
   return { brief: { palette: "Full colour", motif, print: "DTF · full colour" }, variants };
 }
 
-async function claudeDesigns(prompt: string, product: Product, prefs: Prefs = {}, lang?: string, signal?: AbortSignal) {
+async function claudeDesigns(prompt: string, product: Product, prefs: Prefs = {}, lang?: string, signal?: AbortSignal, words: string[] | boolean = false) {
   const language = LANGUAGE[lang?.slice(0, 2) ?? ""];
   const response = await client.beta.messages.create({
     model: "claude-opus-5-5",
@@ -165,6 +178,9 @@ async function claudeDesigns(prompt: string, product: Product, prefs: Prefs = {}
           prefs.color ? `Blank colour: ${prefs.color} for every version` : "",
           prefs.placement ? `Placement: ${prefs.placement} for every version` : "",
           language ? `Write every name, description, palette and motif in ${language}. Keep "print" in English (e.g. "DTF · 2 colours"). Text inside the artwork stays as the person asked.` : "",
+          Array.isArray(words)
+            ? `Lettering: the print must show exactly ${words.map((w) => JSON.stringify(w)).join(" and ")}, spelled letter for letter as written here (same letters, same case, no extra or missing letters). Set it as SVG <text>, make the words the main element, and keep painted false.`
+            : words ? "The idea asks for words on the print: set them as SVG <text>, spelled exactly as the person wrote them, and keep painted false." : "",
           `Idea: ${prompt}`,
         ].filter(Boolean).join("\n"),
       },
@@ -204,7 +220,7 @@ async function claudeDesigns(prompt: string, product: Product, prefs: Prefs = {}
   // (each painting costs API credit): version A is painted and is the design. If the
   // painting fails, the three vector versions are kept.
   let brief = parsed.brief;
-  if (parsed.painted && paintingOn()) {
+  if (parsed.painted && paintingOn() && !words) {
     const first = variants[0];
     try {
       if (!first.paintPrompt) throw new Error("no prompt");
