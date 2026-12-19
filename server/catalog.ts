@@ -41,7 +41,46 @@ export const BASICS: Design[] = [
 ];
 
 const DTF1 = "DTF · 1 colour";
+const FULL = "DTF · full colour";
+
+// Painted Uzbek designs, made with Higgsfield. The app shows /catalog/<name>.webp;
+// the print shop gets /catalog/<name>-print.jpg (2048 px). Each painting sits on pure
+// black (dark blanks) or pure white (light blanks), so it blends into the fabric.
+const p = (key: Variant["key"], file: string, name: string, description: string, garmentColor: string): Variant => ({
+  ...v(key, name, description, garmentColor, BLANK),
+  image: `/catalog/${file}.webp`,
+  placement: "chest",
+});
+const PAINTED: Design[] = [
+  item("registan-painted", "tee", "Oil painting of the Registan in Samarkand at golden hour", { palette: "Amber · turquoise", motif: "Registan", print: FULL }, [
+    p("A", "registan-a", "Registan, golden hour", "The three madrasas in warm evening light, thick oil brushwork.", "#1C1D1F"),
+    p("B", "registan-b", "Registan by moonlight", "The same square at night, gold portals under a full moon.", "#2F4A6B"),
+    p("C", "registan-c", "Registan sketch", "A light watercolour and ink sketch.", "#F5F5F2"),
+  ]),
+  item("irbis", "hoodie", "Watercolour snow leopard in the Chimgan mountains", { palette: "Snow · ochre", motif: "Irbis", print: FULL }, [
+    p("A", "irbis-a", "Irbis", "A snow leopard resting above the Chimgan peaks, in watercolour.", "#1C1D1F"),
+    p("B", "irbis-b", "Irbis portrait", "A charcoal portrait, eyes straight at you.", "#9A9C9E"),
+    p("C", "irbis-c", "Irbis ink", "A few strokes of ink and a red sun.", "#EFE8D6"),
+  ]),
+  item("chorsu", "tee", "Gouache painting of the Chorsu bazaar with pomegranates and melons", { palette: "Turquoise · pomegranate", motif: "Chorsu bazaar", print: FULL }, [
+    p("A", "chorsu-a", "Chorsu", "The blue dome over stalls of fruit and spices.", "#F5F5F2"),
+    p("B", "chorsu-b", "Dastarkhan", "Pomegranates, melon and non on a Rishtan plate.", "#1C1D1F"),
+    p("C", "chorsu-c", "Chorsu poster", "A vintage travel poster of the bazaar.", "#D9C6A5"),
+  ]),
+  item("humo", "hoodie", "The Humo bird as a Samarkand miniature in gold and lapis", { palette: "Gold · lapis", motif: "Humo bird", print: FULL }, [
+    p("A", "humo-a", "Humo", "The bird of happiness, gold and lapis like a miniature.", "#2F4A6B"),
+    p("B", "humo-b", "Humo gold", "Gold, like embroidery in metal thread.", "#1C1D1F"),
+    p("C", "humo-c", "Humo silver", "Silver and turquoise on plum.", "#5B4466"),
+  ]),
+  item("suzani-painted", "tee", "Painted suzani embroidery medallion", { palette: "Crimson · rose", motif: "Suzani bloom", print: FULL }, [
+    p("A", "suzani-a", "Suzani bloom", "A suzani flower you can almost feel the stitches of.", "#F5F5F2"),
+    p("B", "suzani-b", "Suzani night", "Gold, crimson and teal on black.", "#1C1D1F"),
+    p("C", "suzani-c", "Suzani lilac", "Lilac and rose gold on plum.", "#5B4466"),
+  ]),
+];
+
 export const READY: Design[] = [
+  ...PAINTED,
   item("ikat", "tee", "White tee with a red ikat diamond on the chest", { palette: "Pomegranate red", motif: "Ikat diamond", print: DTF1 }, [
     v("A", "Ikat", "A bold ikat diamond in pomegranate red.", "#F5F5F2", art.ikat("#C2372B")),
     v("B", "Ikat night", "The same diamond in cream on black.", "#1C1D1F", art.ikat("#EFE8D6")),

@@ -65,8 +65,21 @@ async function save(url: string) {
   return `/art/${id}.webp`;
 }
 
-// The full-size print file behind an /art/<id>.webp path, for the print shop.
+// Painted designs that ship in the catalog live with the app: /catalog/<name>.webp,
+// printed from /catalog/<name>-print.jpg beside it.
+const CATALOG_DIRS = [path.resolve("dist/web/catalog"), path.resolve("web/public/catalog")];
+
+// The full-size print file behind a painted design's picture, for the print shop.
 export function artFile(appPath: string) {
+  if (appPath.startsWith("/catalog/")) {
+    const name = path.basename(appPath).replace(/\.webp$/, "");
+    if (!/^[a-z0-9-]+$/.test(name)) return null;
+    for (const dir of CATALOG_DIRS) {
+      const file = path.join(dir, `${name}-print.jpg`);
+      if (fs.existsSync(file)) return file;
+    }
+    return null;
+  }
   const id = path.basename(appPath).replace(/\.webp$/, "");
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   for (const ext of ["png", "jpg", "webp"]) {

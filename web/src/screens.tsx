@@ -542,7 +542,7 @@ export function Search({ nav }: { nav: Nav }) {
 }
 
 /* ---------- 3. Create ---------- */
-const IDEAS = ["Ikat pattern tee in pomegranate red", "Minimal hoodie with my team name", "Samarkand tiles, black and gold"];
+const IDEAS = ["Ikat pattern tee in pomegranate red", "Watercolour Registan at golden hour", "Minimal hoodie with my team name"];
 const BLANK_COLOURS: { hex: string; name: string }[] = [
   { hex: "#F5F5F2", name: "White" }, { hex: "#1C1D1F", name: "Black" }, { hex: "#2F4A6B", name: "Navy" }, { hex: "#7E9A84", name: "Sage" },
   { hex: "#EFE8D6", name: "Cream" }, { hex: "#9A9C9E", name: "Heather" }, { hex: "#5B4466", name: "Plum" }, { hex: "#D9C6A5", name: "Sand" },

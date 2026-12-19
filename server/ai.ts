@@ -34,7 +34,7 @@ Rules for every artwork:
 Painted artwork: set painted to true ONLY when the person explicitly asks for a picture that vectors can't do: a painting, a photo or photorealistic image, watercolour, oil, anime or detailed illustration, a portrait, and the like (in any language). Otherwise painted is false and paintPrompt is "". When painted is true:
 - placement is "chest" for every version.
 - Still draw a simple svg for each version (it is the fallback if painting fails).
-- Write paintPrompt in English for an image model: the artwork alone, as a square, centred composition that fills most of the square, in the style asked for, on a flat, solid background of exactly the version's garmentColor (say the hex) so it blends into the fabric. No T-shirt, mockup, model or person wearing clothes, no frame, no border, no text unless the person asked for words (then spell them exactly). Make the three paintPrompts clearly different takes.
+- Write paintPrompt in English for an image model: the artwork alone, as a square, centred composition that fills most of the square, in the style asked for, on a completely flat background that disappears on the fabric: pure black #000000 for dark blanks (black, navy, plum), pure white #FFFFFF for light ones (white, cream, sand, heather, sage). Say the hex. No T-shirt, mockup, model or person wearing clothes, no frame, no border, no text unless the person asked for words (then spell them exactly). Make the three paintPrompts clearly different takes.
 
 Respect copyright and trademarks: no brand logos, sports club crests or characters owned by others. If the idea asks for one, make an original design in the same spirit and say so in the description.`;
 
