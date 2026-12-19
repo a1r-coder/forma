@@ -30,6 +30,24 @@ async function hf(url: string, init?: RequestInit) {
   return body as { status?: string; request_id?: string; status_url?: string; images?: { url: string }[]; error?: string };
 }
 
+// Checks the key without painting anything: Higgsfield's estimate endpoint is free.
+// Logged on start, so a missing or wrong key shows up in the server log.
+export async function checkPainting() {
+  if (!paintingOn()) return console.warn("Painted designs are off: HF_CREDENTIALS is not set.");
+  try {
+    const res = await fetch(`${API}/estimate/${MODEL}`, {
+      method: "POST",
+      headers: { Authorization: `Key ${credentials()}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "test", aspect_ratio: "1:1", resolution: "1080p", batch_size: 1 }),
+    });
+    const body = await res.text();
+    if (res.ok) console.log(`Higgsfield key works. One painted image costs: ${body.slice(0, 120)}`);
+    else console.error(`Higgsfield key check failed (${res.status}): ${body.slice(0, 200)}`);
+  } catch (e) {
+    console.error("Higgsfield key check failed:", (e as Error).message);
+  }
+}
+
 // Paints one square picture and returns its app path, e.g. /art/3f2a….png.
 export async function paint(prompt: string, timeoutMs = 150_000): Promise<string> {
   const job = await hf(`${API}/${MODEL}`, {

@@ -10,7 +10,7 @@ import { requireUser } from "./auth.ts";
 import { generateDesigns, DesignError } from "./ai.ts";
 import { adminRouter } from "./admin.ts";
 import { shopRouter } from "./shop.ts";
-import { ART_DIR } from "./paint.ts";
+import { ART_DIR, checkPainting } from "./paint.ts";
 import { setupBot, sendToShop, createInvoiceLink, createPlanInvoiceLink, planActivated, botUsername, stopBot } from "./bot.ts";
 import { BASICS, READY, PAINTED, catalogDesign } from "./catalog.ts";
 import { SIZES, type Design, type Order } from "../shared/types.ts";
@@ -227,6 +227,8 @@ if (config.isProd) {
 
 const server = app.listen(config.port, () => console.log(`Forma API on :${config.port}`));
 setupBot();
+
+void checkPainting();
 
 // The painted Uzbek designs also go into each admin's My designs (once).
 for (const id of config.adminIds) {
