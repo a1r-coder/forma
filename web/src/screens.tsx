@@ -714,7 +714,7 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
 // A small dropdown in the chat box, like a model picker, with each one's logo.
 const ENGINES = [
   { key: "vector" as const, name: "Claude", logo: "/brand/claude.svg", hint: "Clean patterns and lettering" },
-  { key: "painted" as const, name: "Higgsfield AI", logo: "/brand/higgsfield.png", hint: "Paintings and illustrations" },
+  { key: "painted" as const, name: "Higgsfield AI", logo: "/brand/higgsfield.svg", hint: "Paintings and illustrations" },
 ];
 function EngineLogo({ e, size }: { e: (typeof ENGINES)[number]; size: number }) {
   const [broken, setBroken] = useState(false);
