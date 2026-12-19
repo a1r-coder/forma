@@ -631,12 +631,45 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
   const update = (id: number, patch: Partial<Extract<Msg, { role: "ai" }>>) =>
     setMsgs((all) => all.map((m) => (m.id === id && m.role === "ai" ? { ...m, ...patch } : m)));
 
+  // The design being drawn now, so Stop can cancel it.
+  const current = useRef<{ aiId: number; runId: string; ctl: AbortController } | null>(null);
   const run = (req: { prompt: string; product: Product; prefs: Prefs }, aiId: number) => {
     const timers = [1500, 6000, 30000].map((t, i) => setTimeout(() => update(aiId, { step: i + 1 }), t));
-    api.createDesign(req.prompt, req.product, req.prefs)
+    const ctl = new AbortController();
+    const runId = Math.random().toString(36).slice(2, 12);
+    current.current = { aiId, runId, ctl };
+    api.createDesignRun(req.prompt, req.product, req.prefs, runId, ctl.signal)
       .then((design) => (haptic("success"), update(aiId, { status: "done", design, step: CHAT_STEPS.length }), persist([{ role: "ai", designId: design.id }])))
-      .catch((e) => (haptic("error"), update(aiId, { status: "error", error: e.message, code: (e as ApiError).code })))
-      .finally(() => (timers.forEach(clearTimeout), me.refresh().catch(() => undefined)));
+      .catch((e) => (ctl.signal.aborted ? update(aiId, { status: "error", error: t("Stopped. Nothing was used."), code: "stopped" }) : (haptic("error"), update(aiId, { status: "error", error: e.message, code: (e as ApiError).code }))))
+      .finally(() => (timers.forEach(clearTimeout), current.current?.aiId === aiId && (current.current = null), me.refresh().catch(() => undefined)));
+  };
+  const stopDrawing = () => {
+    const c = current.current;
+    if (!c) return;
+    haptic();
+    c.ctl.abort();
+    void api.stopDesign(c.runId).catch(() => undefined); // tell the server even if the connection stays open
+    setTimeout(() => me.refresh().catch(() => undefined), 1500); // the design is given back a moment later
+  };
+
+  // "Improve my prompt": Claude rewrites the idea; Undo puts the original back.
+  const [improving, setImproving] = useState(false);
+  const before = useRef<string | null>(null);
+  const improve = async () => {
+    const text = prompt.trim();
+    if (text.length < 3) return toast(t("Write your idea first"));
+    haptic();
+    setImproving(true);
+    try {
+      const r = await api.improvePrompt(text, lastDesign?.product ?? product, prefs.style);
+      before.current = text;
+      setPrompt(r.prompt);
+      haptic("success");
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setImproving(false);
+    }
   };
 
   const send = () => {
@@ -653,6 +686,7 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
     const ai: Msg = { id: msgId++, role: "ai", status: "working", step: 0, request: req };
     setMsgs((all) => [...all, user, ai]);
     persist([{ role: "user", text }]);
+    before.current = null;
     setPrompt("");
     run(req, ai.id);
   };
@@ -718,10 +752,24 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
             {colourName || prefs.placement ? [colourName, prefs.placement && ((l) => l && t(l))(PLACEMENTS.find((p) => p.key === prefs.placement)?.label)].filter(Boolean).join(" · ") : t("Options")}
           </button>
+          {before.current !== null && !improving ? (
+            <button className="pill" style={{ height: 36 }} onClick={() => (haptic(), setPrompt(before.current ?? ""), (before.current = null))}>{t("Undo")}</button>
+          ) : (
+            <button className="pill" style={{ height: 36, gap: 6 }} disabled={improving || busy || prompt.trim().length < 3} aria-label={t("Improve my prompt")} onClick={improve}>
+              {improving ? <span className="spin-ring" style={{ width: 14, height: 14 }} /> : <Icon name="spark" size={15} stroke={2} />}
+              {improving ? t("Improving…") : t("Improve")}
+            </button>
+          )}
           <span className="small muted grow" style={{ textAlign: "right", paddingRight: 4 }}>{busy ? t("Drawing…") : me.data ? leftLabel(me.data.allowance) : ""}</span>
-          <button className="circle" style={{ background: "var(--ink)", color: "var(--on-ink)", border: "none", boxShadow: "none", width: 44, height: 44, opacity: busy ? 0.5 : 1 }} aria-label={t("Send")} onClick={send}>
-            <Icon name="up" size={20} stroke={2.2} />
-          </button>
+          {busy ? (
+            <button className="circle" style={{ background: "var(--ink)", color: "var(--on-ink)", border: "none", boxShadow: "none", width: 44, height: 44 }} aria-label={t("Stop")} onClick={stopDrawing}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor" /></svg>
+            </button>
+          ) : (
+            <button className="circle" style={{ background: "var(--ink)", color: "var(--on-ink)", border: "none", boxShadow: "none", width: 44, height: 44 }} aria-label={t("Send")} onClick={send}>
+              <Icon name="up" size={20} stroke={2.2} />
+            </button>
+          )}
         </div>
       </div>
       <Sheet open={history} onClose={() => setHistory(false)} title={t("Earlier chats")}>
@@ -856,8 +904,8 @@ function AiReply({ m, nav, onRetry }: { m: Extract<Msg, { role: "ai" }>; nav: Na
     return (
       <div className="col msg-in" style={{ gap: 10 }}>
         {head}
-        <Whimsy step={CHAT_STEPS[Math.min(m.step, CHAT_STEPS.length - 1)]} />
-        <div className="row" style={{ gap: 8 }}>{[0, 1, 2].map((i) => <div key={i} className="shimmer grow" style={{ height: 120, borderRadius: 18, animationDelay: `${i * 150}ms` }} />)}</div>
+        <Whimsy step={m.request.prefs.style === "painted" ? t(m.step < 1 ? "Reading your idea" : "Painting your picture") : CHAT_STEPS[Math.min(m.step, CHAT_STEPS.length - 1)]} />
+        <div className="row" style={{ gap: 8 }}>{(m.request.prefs.style === "painted" ? [0] : [0, 1, 2]).map((i) => <div key={i} className="shimmer grow" style={{ height: 120, borderRadius: 18, animationDelay: `${i * 150}ms` }} />)}</div>
       </div>
     );
   }
@@ -877,7 +925,7 @@ function AiReply({ m, nav, onRetry }: { m: Extract<Msg, { role: "ai" }>; nav: Na
   return (
     <div className="col msg-in" style={{ gap: 10 }}>
       {head}
-      <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{t("Here are three takes.")} {t(v.description)}</p>
+      <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{d.variants.length > 1 ? t("Here are three takes.") : t("Here's your design.")} {t(v.description)}</p>
       <div className="chips">
         <span className="pill" style={{ cursor: "default" }}>{t(d.brief.palette)}</span>
         <span className="pill" style={{ cursor: "default" }}><Icon name="spark" size={15} stroke={2} />{t(d.brief.motif)}</span>
@@ -889,15 +937,15 @@ function AiReply({ m, nav, onRetry }: { m: Extract<Msg, { role: "ai" }>; nav: Na
         <button aria-label={t("View in 3D")} onClick={() => nav.go({ name: "view3d", design: d, variant: v.key })} className="circle" style={{ position: "absolute", right: 10, bottom: 10, width: 40, height: 40, fontWeight: 700, fontSize: 12 }}>3D</button>
         <SaveButton design={d} size={40} style={{ position: "absolute", right: 10, top: 10 }} />
       </div>
-      <div className="row" style={{ gap: 8 }}>
+      {d.variants.length > 1 && <div className="row" style={{ gap: 8 }}>
         {d.variants.map((x) => (
           <button key={x.key} onClick={() => (haptic(), setSel(x.key))} aria-pressed={x.key === sel} aria-label={t("Version {k}, {name}", { k: x.key, name: t(x.name) })} className="grow col thumb" style={{ height: 96, borderRadius: 16, border: x.key === sel ? "3px solid var(--ink)" : "3px solid transparent", background: bgFor(x.garmentColor), alignItems: "center", justifyContent: "center", padding: "4px 12px", cursor: "pointer" }}>
             <div style={{ width: 56 }}><Mockup product={d.product} variant={x} /></div>
             <span style={{ fontSize: 11, fontWeight: 600, color: "var(--ink)" }}>{x.key}</span>
           </button>
         ))}
-      </div>
-      <button className="btn" style={{ alignSelf: "stretch" }} onClick={() => nav.go({ name: "make", design: d, variant: v.key })}>{t("Use {k} · order it", { k: v.key })}<Icon name="chev" size={16} stroke={2.2} /></button>
+      </div>}
+      <button className="btn" style={{ alignSelf: "stretch" }} onClick={() => nav.go({ name: "make", design: d, variant: v.key })}>{d.variants.length > 1 ? t("Use {k} · order it", { k: v.key }) : t("Order it")}<Icon name="chev" size={16} stroke={2.2} /></button>
     </div>
   );
 }

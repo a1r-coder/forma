@@ -49,17 +49,24 @@ export async function checkPainting() {
 }
 
 // Paints one square picture and returns its app path, e.g. /art/3f2a….png.
-export async function paint(prompt: string, timeoutMs = 150_000): Promise<string> {
+// signal: when the person presses Stop, the job is cancelled at Higgsfield (refunded
+// there while it is still queued) and no more status checks are made.
+export async function paint(prompt: string, timeoutMs = 150_000, signal?: AbortSignal): Promise<string> {
+  signal?.throwIfAborted();
   const job = await hf(`${API}/${MODEL}`, {
     method: "POST",
     headers: { "Idempotency-Key": crypto.randomUUID() },
     body: JSON.stringify({ prompt, aspect_ratio: "1:1", resolution: "1080p", batch_size: 1 }),
+    signal,
   });
   const statusUrl = job.status_url ?? `${API}/requests/${job.request_id}/status`;
+  const cancel = () => void hf(`${API}/requests/${job.request_id}/cancel`, { method: "POST" }).catch(() => undefined);
+  signal?.addEventListener("abort", cancel, { once: true });
   const until = Date.now() + timeoutMs;
   let wait = 2000;
   for (;;) {
     await sleep(wait + Math.random() * 500);
+    signal?.throwIfAborted();
     wait = Math.min(wait * 1.5, 8000);
     const s = await hf(statusUrl);
     if (s.status === "completed" && s.images?.[0]?.url) return save(s.images[0].url);

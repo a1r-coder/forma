@@ -31,6 +31,18 @@ export function setLang(l: Lang) {
 
 type Entry = [ru: string, uz: string];
 const D: Record<string, Entry> = {
+  "Painting your picture": ["Рисуем картинку", "Rasm chizilmoqda"],
+  "Here's your design.": ["Вот ваш дизайн.", "Mana dizayningiz."],
+  "Order it": ["Заказать", "Buyurtma berish"],
+  // stop and improve
+  "Stop": ["Остановить", "To'xtatish"],
+  "Stopped. Nothing was used.": ["Остановлено. Ничего не списано.", "To'xtatildi. Hech narsa sarflanmadi."],
+  "Improve": ["Улучшить", "Yaxshilash"],
+  "Improving…": ["Улучшаем…", "Yaxshilanmoqda…"],
+  "Improve my prompt": ["Улучшить мой запрос", "So'rovimni yaxshilash"],
+  "Undo": ["Отменить", "Bekor qilish"],
+  "You've improved a lot of prompts this hour. Try again a bit later.": ["Вы много раз улучшали запрос за этот час. Попробуйте чуть позже.", "Bu soatda so'rovni ko'p yaxshiladingiz. Birozdan keyin urinib ko'ring."],
+  "Couldn't improve it right now. Please try again.": ["Сейчас не получилось улучшить. Попробуйте ещё раз.", "Hozir yaxshilab bo'lmadi. Qayta urinib ko'ring."],
   // order requests, saved designs, chats
   "Request sent": ["Заявка отправлена", "So'rov yuborildi"],
   "request sent": ["заявка отправлена", "so'rov yuborildi"],

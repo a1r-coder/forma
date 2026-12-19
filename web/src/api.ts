@@ -19,6 +19,7 @@ export class ApiError extends Error {
 
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  init?.signal?.throwIfAborted();
   const res = await fetch(`/api${path}`, {
     ...init,
     headers: { "content-type": "application/json", "x-telegram-init-data": tg?.initData ?? "", "x-forma-lang": lang, ...(init?.headers ?? {}) },
@@ -39,6 +40,12 @@ export const api = {
   search: (q: string) => call<Design[]>(`/search?q=${encodeURIComponent(q)}`),
   myDesigns: () => call<Design[]>("/designs/mine"),
   design: (id: string) => call<Design>(`/designs/${id}`),
+  // runId lets Stop find this design on the server; signal cancels the request here.
+  stopDesign: (runId: string) => call<{ ok: boolean }>("/designs/stop", { method: "POST", body: JSON.stringify({ runId }) }),
+  improvePrompt: (prompt: string, product: "tee" | "hoodie", style?: string) =>
+    call<{ prompt: string }>("/prompt/improve", { method: "POST", body: JSON.stringify({ prompt, product, style }) }),
+  createDesignRun: (prompt: string, product: "tee" | "hoodie", prefs: { color?: string; placement?: string; style?: string } | undefined, runId: string, signal: AbortSignal) =>
+    call<Design>("/designs", { method: "POST", body: JSON.stringify({ prompt, product, ...prefs }), headers: { "x-run-id": runId }, signal }),
   createDesign: (prompt: string, product: "tee" | "hoodie", prefs?: { color?: string; placement?: string }) =>
     call<Design>("/designs", { method: "POST", body: JSON.stringify({ prompt, product, ...prefs }) }),
   saved: () => call<Design[]>("/saved"),

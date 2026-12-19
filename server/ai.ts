@@ -99,15 +99,16 @@ const LANGUAGE: Record<string, string> = { ru: "Russian", uz: "Uzbek in Latin sc
 export type DesignStyle = "vector" | "painted";
 type Prefs = { color?: string; placement?: string; style?: DesignStyle };
 
-export async function generateDesigns(prompt: string, product: Product, prefs: Prefs = {}, lang?: string) {
-  if (prefs.style === "painted" && paintingOn()) return paintedDesigns(prompt, product, prefs);
+// signal: aborted when the person presses Stop; every AI call stops with it.
+export async function generateDesigns(prompt: string, product: Product, prefs: Prefs = {}, lang?: string, signal?: AbortSignal) {
+  if (prefs.style === "painted" && paintingOn()) return paintedDesigns(prompt, product, prefs, signal);
   try {
-    return await claudeDesigns(prompt, product, prefs, lang);
+    return await claudeDesigns(prompt, product, prefs, lang, signal);
   } catch (e) {
     // Claude unavailable (no credit, outage): paint with Higgsfield instead, if it's set up.
-    if (e instanceof DesignError || !paintingOn()) throw e;
+    if (e instanceof DesignError || !paintingOn() || signal?.aborted) throw e;
     console.error("Claude designer failed, painting with Higgsfield instead:", (e as Error).message);
-    return paintedDesigns(prompt, product, prefs);
+    return paintedDesigns(prompt, product, prefs, signal);
   }
 }
 
@@ -121,40 +122,33 @@ const TAKES = [
   { name: "Line art", description: "A light, elegant line drawing.", style: "elegant fine line-art drawing with a few small colour accents" },
 ];
 
-// Three takes painted by Higgsfield. Each sits on pure black (dark blanks) or pure white
-// (light blanks) so it blends into the fabric.
-async function paintedDesigns(prompt: string, product: Product, prefs: Prefs) {
-  const colors = prefs.color ? [prefs.color, prefs.color, prefs.color] : [BLANKS.black, BLANKS.white, BLANKS.navy];
+// One picture painted by Higgsfield per request: each painting costs API credit, so a
+// request makes exactly one and counts as one design. It sits on pure black (dark
+// blanks) or pure white (light blanks) so it blends into the fabric.
+async function paintedDesigns(prompt: string, product: Product, prefs: Prefs, signal?: AbortSignal) {
+  const color = prefs.color ?? BLANKS.black;
+  const dark = lum(color) < 128;
   const item = product === "hoodie" ? "hoodie" : "T-shirt";
-  const results = await Promise.allSettled(
-    TAKES.map((take, i) => {
-      const dark = lum(colors[i]) < 128;
-      return paint(
-        `Print artwork for a ${item}: ${prompt}. Style: ${take.style}. Square, centred composition filling most of the square, on a completely flat pure ${dark ? "black #000000" : "white #FFFFFF"} background with nothing else around it. No T-shirt, no mockup, no person wearing it, no frame, no border, no watermark. Only include lettering if the description asks for words, spelled exactly.`,
-      );
-    }),
-  );
-  const keys = ["A", "B", "C"] as const;
-  const variants: Variant[] = [];
-  results.forEach((r, i) => {
-    if (r.status !== "fulfilled") return void console.error("paint", keys[i], (r.reason as Error).message);
-    variants.push({
-      key: keys[variants.length],
-      name: TAKES[i].name,
-      description: TAKES[i].description,
-      garmentColor: colors[i],
-      inkColors: [],
-      svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"></svg>',
-      image: r.value,
-      placement: "chest",
-    });
-  });
-  if (!variants.length) throw new DesignError("Painting didn't work this time. Please try again.");
+  let image: string;
+  try {
+    image = await paint(
+      `Print artwork for a ${item}: ${prompt}. Square, centred composition filling most of the square, on a completely flat pure ${dark ? "black #000000" : "white #FFFFFF"} background with nothing else around it. No T-shirt, no mockup, no person wearing it, no frame, no border, no watermark. Only include lettering if the description asks for words, spelled exactly.`,
+      150_000,
+      signal,
+    );
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    console.error("paint", (e as Error).message);
+    throw new DesignError("Painting didn't work this time. Please try again.");
+  }
+  const variants: Variant[] = [
+    { key: "A", name: "Painted", description: "Painted from your words.", garmentColor: color, inkColors: [], svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"></svg>', image, placement: "chest" },
+  ];
   const motif = prompt.split(/\s+/).slice(0, 3).join(" ");
   return { brief: { palette: "Full colour", motif, print: "DTF · full colour" }, variants };
 }
 
-async function claudeDesigns(prompt: string, product: Product, prefs: Prefs = {}, lang?: string) {
+async function claudeDesigns(prompt: string, product: Product, prefs: Prefs = {}, lang?: string, signal?: AbortSignal) {
   const language = LANGUAGE[lang?.slice(0, 2) ?? ""];
   const response = await client.beta.messages.create({
     model: "claude-opus-5-5",
@@ -175,7 +169,7 @@ async function claudeDesigns(prompt: string, product: Product, prefs: Prefs = {}
         ].filter(Boolean).join("\n"),
       },
     ],
-  });
+  }, { signal });
 
   if (response.stop_reason === "refusal") {
     throw new DesignError("Forma can't design that one. Try describing it another way.");
@@ -206,18 +200,44 @@ async function claudeDesigns(prompt: string, product: Product, prefs: Prefs = {}
   });
   if (!variants.length) throw new DesignError("The designs came back unusable. Please try again.");
 
-  // Painted versions, only when the person asked for them. A version whose painting
-  // fails keeps its vector artwork, so the person always gets three designs.
+  // A painting only when the person asked for one, and only ONE picture per request
+  // (each painting costs API credit): version A is painted and is the design. If the
+  // painting fails, the three vector versions are kept.
   let brief = parsed.brief;
   if (parsed.painted && paintingOn()) {
-    const results = await Promise.allSettled(variants.map((v) => (v.paintPrompt ? paint(v.paintPrompt) : Promise.reject(new Error("no prompt")))));
-    results.forEach((r, i) => {
-      if (r.status === "fulfilled") (variants[i].image = r.value), (variants[i].placement = "chest");
-      else console.error("paint", variants[i].key, (r.reason as Error).message);
-    });
-    if (variants.some((v) => v.image)) brief = { ...brief, print: "DTF · full colour" };
+    const first = variants[0];
+    try {
+      if (!first.paintPrompt) throw new Error("no prompt");
+      first.image = await paint(first.paintPrompt, 150_000, signal);
+      first.placement = "chest";
+      brief = { ...brief, print: "DTF · full colour" };
+      return { brief, variants: [first].map(({ paintPrompt: _p, ...v }) => v) };
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      console.error("paint", (e as Error).message);
+    }
   } else if (parsed.painted) {
     console.warn("A painted design was asked for, but Higgsfield is not set up (HF_CREDENTIALS).");
   }
   return { brief, variants: variants.map(({ paintPrompt: _p, ...v }) => v) };
+}
+
+// "Improve my prompt": turns a rough idea into a clear, visual brief for a print,
+// in the person's own language. Short, so it still reads like their idea.
+export async function improvePrompt(prompt: string, product: Product, style: DesignStyle) {
+  const response = await client.beta.messages.create({
+    model: "claude-opus-5-5",
+    max_tokens: 2000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    output_config: { effort: "low" },
+    system: `You help people in Tashkent describe a design for a ${product === "hoodie" ? "hoodie" : "T-shirt"} print. Rewrite their idea into a better prompt for ${style === "painted" ? "an image model that paints one full-colour picture" : "a designer who draws flat vector print art with at most 3 ink colours"}.
+Keep their idea and anything they named exactly (subjects, words to print, colours). Add only what makes it clearer: the main subject, the style, 2-3 colours, the composition, and where it goes (chest by default).
+Write in the same language as their idea. One or two sentences, at most 45 words. No brand logos or characters owned by others. Reply with the prompt only: no quotes, no preamble.`,
+    messages: [{ role: "user", content: prompt }],
+  });
+  if (response.stop_reason === "refusal") throw new DesignError("Forma can't help with that one. Try describing it another way.");
+  const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim().replace(/^["“«]|["”»]$/g, "");
+  if (text.length < 3) throw new DesignError("Couldn't improve it right now. Please try again.");
+  return text.slice(0, 400);
 }

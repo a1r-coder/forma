@@ -7,7 +7,7 @@ import { z } from "zod";
 import { config, demoPayments, orderRequests } from "./config.ts";
 import { store } from "./store.ts";
 import { requireUser } from "./auth.ts";
-import { generateDesigns, DesignError } from "./ai.ts";
+import { generateDesigns, improvePrompt, DesignError } from "./ai.ts";
 import { adminRouter } from "./admin.ts";
 import { shopRouter } from "./shop.ts";
 import { ART_DIR, checkPainting } from "./paint.ts";
@@ -73,14 +73,24 @@ const CreateDesign = z.object({
   placement: z.enum(["chest", "sleeves", "hem"]).optional(),
   style: z.enum(["vector", "painted"]).optional(),
 });
+// Designs being made right now, so Stop can cancel them: "<user id>:<run id>".
+const running = new Map<string, AbortController>();
+
 api.post("/designs", async (req, res) => {
   const body = CreateDesign.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Describe your idea in a few words." });
   if (!allowGenerate(req.user!.id)) return res.status(429).json({ error: "You've made a lot of designs this hour. Try again a bit later." });
   const from = store.spendDesign(req.user!.id);
   if (!from) return res.status(402).json({ error: "You've used your free designs.", code: "limit", allowance: store.allowance(req.user!.id) });
+  // Stop: the app calls /designs/stop, or simply goes away. Either way the AI work
+  // is cancelled and the design is given back.
+  const stop = new AbortController();
+  const run = `${req.user!.id}:${String(req.get("x-run-id") ?? crypto.randomUUID()).slice(0, 40)}`;
+  running.set(run, stop);
+  res.on("close", () => (running.delete(run), !res.writableFinished && stop.abort()));
   try {
-    const out = await generateDesigns(body.data.prompt, body.data.product, { color: body.data.color, placement: body.data.placement, style: body.data.style }, store.userLang(req.user!.id));
+    const out = await generateDesigns(body.data.prompt, body.data.product, { color: body.data.color, placement: body.data.placement, style: body.data.style }, store.userLang(req.user!.id), stop.signal);
+    if (stop.signal.aborted) throw new Error("stopped");
     const design: Design = {
       id: crypto.randomUUID().slice(0, 8),
       userId: req.user!.id,
@@ -96,9 +106,36 @@ api.post("/designs", async (req, res) => {
   } catch (e) {
     // Nothing was made, so the design is given back.
     store.refundDesign(req.user!.id, from);
+    if (stop.signal.aborted) return res.headersSent || res.status(499).json({ error: "Stopped.", code: "stopped" });
     if (e instanceof DesignError) return res.status(422).json({ error: e.message });
     console.error("generate", e);
     res.status(502).json({ error: "Designing failed. Please try again." });
+  }
+});
+
+api.post("/designs/stop", (req, res) => {
+  const run = `${req.user!.id}:${String(req.body?.runId ?? "").slice(0, 40)}`;
+  running.get(run)?.abort();
+  res.json({ ok: true });
+});
+
+// "Improve my prompt": Claude rewrites a rough idea into a clearer, more visual one,
+// in the same language. Free (it is not a design), but limited per hour.
+const improving = new Map<number, number[]>();
+const Improve = z.object({ prompt: z.string().trim().min(3).max(400), product: z.enum(["tee", "hoodie"]), style: z.enum(["vector", "painted"]).optional() });
+api.post("/prompt/improve", async (req, res) => {
+  const body = Improve.safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: "Write your idea first" });
+  const now = Date.now();
+  const list = (improving.get(req.user!.id) ?? []).filter((t) => now - t < 3600_000);
+  if (list.length >= 30) return res.status(429).json({ error: "You've improved a lot of prompts this hour. Try again a bit later." });
+  improving.set(req.user!.id, [...list, now]);
+  try {
+    res.json({ prompt: await improvePrompt(body.data.prompt, body.data.product, body.data.style ?? "vector") });
+  } catch (e) {
+    if (e instanceof DesignError) return res.status(422).json({ error: e.message });
+    console.error("improve", (e as Error).message);
+    res.status(502).json({ error: "Couldn't improve it right now. Please try again." });
   }
 });
 
