@@ -574,8 +574,8 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
   const [product, setProduct] = useState<Product>(pr0);
   const [open, setOpen] = useState(false);
   const [options, setOptions] = useState(false);
-  const [prefs, setPrefs] = useState<Prefs>(() => ({ style: localStorage.getItem("forma.style") === "painted" ? "painted" : "vector" }));
-  const setStyle = (style: "vector" | "painted") => (haptic(), localStorage.setItem("forma.style", style), setPrefs((p) => ({ ...p, style })));
+  // Higgsfield AI is the only designer now.
+  const [prefs, setPrefs] = useState<Prefs>(() => ({ style: "painted" }));
   const [msgs, setMsgs] = useState<Msg[]>([]);
   // The chat lives on the server: it comes back next time, on any phone.
   const chatId = useRef<string | null>(null);
@@ -742,7 +742,7 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
       )}
 
       <div className="card composer" style={{ borderRadius: 28, padding: "16px 12px 12px 18px", boxShadow: "0 10px 30px rgba(0,0,0,.12)" }}>
-        <EnginePicker value={prefs.style ?? "vector"} onChange={setStyle} />
+        <EngineChip />
         <label htmlFor="prompt" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{chatting ? t("Ask for a change") : t("Describe your design")}</label>
         <textarea id="prompt" ref={ref} rows={chatting ? 1 : 2} value={prompt} maxLength={400} enterKeyHint="send"
           onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), send())}
@@ -814,48 +814,13 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
   );
 }
 
-// Which AI designs: Claude (clean vector prints) or Higgsfield AI (paintings).
-// A small dropdown in the chat box, like a model picker, with each one's logo.
-const ENGINES = [
-  { key: "vector" as const, name: "Claude", logo: "/brand/claude.svg", hint: "Clean patterns and lettering" },
-  { key: "painted" as const, name: "Higgsfield AI", logo: "/brand/higgsfield.svg", hint: "Paintings and illustrations" },
-];
-function EngineLogo({ e, size }: { e: (typeof ENGINES)[number]; size: number }) {
+// Who designs: Higgsfield AI, shown as a small chip in the chat box.
+function EngineChip() {
   const [broken, setBroken] = useState(false);
-  if (broken) {
-    // stand-in until the logo file is there
-    return <span aria-hidden="true" style={{ width: size, height: size, borderRadius: size / 3.5, background: "var(--ink)", color: "var(--on-ink)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: size * 0.55, fontWeight: 700, flex: "none" }}>{e.name[0]}</span>;
-  }
-  return <img src={e.logo} alt="" width={size} height={size} onError={() => setBroken(true)} style={{ width: size, height: size, borderRadius: size / 3.5, objectFit: "contain", flex: "none", display: "block" }} />;
-}
-function EnginePicker({ value, onChange }: { value: "vector" | "painted"; onChange: (v: "vector" | "painted") => void }) {
-  const [open, setOpen] = useState(false);
-  const cur = ENGINES.find((e) => e.key === value) ?? ENGINES[0];
   return (
-    <div style={{ position: "relative", marginBottom: 10 }}>
-      <button className="pill" aria-haspopup="listbox" aria-expanded={open} aria-label={`${t("Designer")}: ${cur.name}`} onClick={() => (haptic(), setOpen(!open))} style={{ height: 34, gap: 8, padding: "0 10px 0 8px", fontSize: 14, fontWeight: 600 }}>
-        <EngineLogo e={cur} size={20} />
-        {cur.name}
-        <Icon name="down" size={14} stroke={2.2} />
-      </button>
-      {open && (
-        <>
-          <button aria-label={t("Close")} onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, background: "transparent", border: "none", zIndex: 4 }} />
-          <div className="card drop" role="listbox" aria-label={t("Designer")} style={{ position: "absolute", left: -6, bottom: "calc(100% + 8px)", zIndex: 5, width: 290, padding: 6, background: "var(--surface)", backdropFilter: "none", boxShadow: "0 20px 50px rgba(0,0,0,.25)" }}>
-            {ENGINES.map((e) => (
-              <button key={e.key} role="option" aria-selected={e.key === value} onClick={() => (onChange(e.key), setOpen(false))}
-                className="row" style={{ width: "100%", minHeight: 56, padding: "6px 10px", gap: 12, border: "none", borderRadius: 14, background: e.key === value ? "var(--soft)" : "none", cursor: "pointer", textAlign: "left", color: "var(--ink)" }}>
-                <EngineLogo e={e} size={32} />
-                <span className="col grow" style={{ gap: 2 }}>
-                  <span style={{ fontSize: 15, fontWeight: 600 }}>{e.name}</span>
-                  <span className="small muted">{t(e.hint)}</span>
-                </span>
-                {e.key === value && <Icon name="check" size={18} stroke={2.4} />}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
+    <div className="row" aria-label={`${t("Designer")}: Higgsfield AI`} style={{ gap: 8, marginBottom: 10, fontSize: 14, fontWeight: 600, height: 34 }}>
+      {broken ? null : <img src="/brand/higgsfield.svg" alt="" width={20} height={20} onError={() => setBroken(true)} style={{ width: 20, height: 20, borderRadius: 6, objectFit: "contain", flex: "none", display: "block" }} />}
+      Higgsfield AI
     </div>
   );
 }
