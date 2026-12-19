@@ -6,6 +6,7 @@ import { store } from "./store.ts";
 import { catalogDesign } from "./catalog.ts";
 import { advanceOrder, SHOP_NEXT } from "./bot.ts";
 import { webLogin, readPage } from "./weblogin.ts";
+import { artFile } from "./paint.ts";
 
 export const shopRouter = express.Router();
 const signedIn = webLogin(shopRouter, "shop", readPage("shop.html"));
@@ -31,7 +32,7 @@ shopRouter.get("/orders", signedIn, (_req, res) => {
         createdAt: o.createdAt,
         history: o.history,
         design: v
-          ? { name: v.name, garmentColor: v.garmentColor, placement: v.placement ?? "chest", print: d!.brief.print, svg: d!.brief.print === "No print" ? null : v.svg }
+          ? { name: v.name, garmentColor: v.garmentColor, placement: v.placement ?? "chest", print: d!.brief.print, svg: d!.brief.print === "No print" ? null : v.svg, image: v.image ?? null }
           : null,
       };
     }),
@@ -43,6 +44,9 @@ shopRouter.get("/orders/:id/file", signedIn, (req, res) => {
   const o = store.getOrder(String(req.params.id));
   const v = o && designOf(o.designId)?.variants.find((x) => x.key === o.variant);
   if (!o || !v) return res.status(404).json({ error: "Order not found" });
+  // a painted design prints from the picture itself
+  const file = v.image ? artFile(v.image) : null;
+  if (file) return res.download(file, `${o.id}-${v.key}${file.slice(file.lastIndexOf("."))}`);
   res.setHeader("Content-Disposition", `attachment; filename="${o.id}-${v.key}.svg"`);
   res.type("image/svg+xml").send(v.svg);
 });

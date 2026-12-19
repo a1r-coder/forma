@@ -10,6 +10,7 @@ import { requireUser } from "./auth.ts";
 import { generateDesigns, DesignError } from "./ai.ts";
 import { adminRouter } from "./admin.ts";
 import { shopRouter } from "./shop.ts";
+import { ART_DIR } from "./paint.ts";
 import { setupBot, sendToShop, createInvoiceLink, createPlanInvoiceLink, planActivated, botUsername, stopBot } from "./bot.ts";
 import { BASICS, READY, catalogDesign } from "./catalog.ts";
 import { SIZES, type Design, type Order } from "../shared/types.ts";
@@ -197,6 +198,8 @@ api.get("/orders/:id", (req, res) => {
 });
 
 app.use("/api", api);
+// Painted artwork saved from Higgsfield (file names are random and never change).
+app.use("/art", express.static(ART_DIR, { immutable: true, maxAge: "365d", fallthrough: false }));
 // The owner's statistics page, separate from the Mini App.
 app.use("/admin", adminRouter);
 // The print shop's page: orders with delivery details, separate from the Mini App.

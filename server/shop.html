@@ -180,11 +180,11 @@
   const ago = (ts) => new Date(ts).toLocaleString(lang === "en" ? [] : lang === "ru" ? "ru-RU" : "uz-Latn-UZ", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   function card(o) {
     const d = o.design;
-    const art = d && d.svg
-      ? `<span class="blank" style="background:${esc(d.garmentColor)}"><img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(d.svg)}"></span>`
+    const art = d && (d.image || d.svg)
+      ? `<span class="blank" style="background:${esc(d.garmentColor)}"><img alt="" src="${d.image ? esc(d.image) : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(d.svg)}`}"></span>`
       : `<span class="blank" style="background:${esc(d ? d.garmentColor : "#ccc")}"></span>`;
-    const ink = (s) => String(s).replace(/(\d+) colours?/, (m, n) => (lang === "ru" ? `${n} ${n === "1" ? "цвет" : "цвета"}` : lang === "uz" ? `${n} rang` : m));
-    const print = !d ? "—" : !d.svg ? t("noPrint") : `${esc(ink(d.print))}, ${t(d.placement)}`;
+    const ink = (s) => String(s).replace("full colour", lang === "ru" ? "полноцветная печать" : lang === "uz" ? "to'liq rangli" : "full colour").replace(/(\d+) colours?/, (m, n) => (lang === "ru" ? `${n} ${n === "1" ? "цвет" : "цвета"}` : lang === "uz" ? `${n} rang` : m));
+    const print = !d ? "—" : !d.svg && !d.image ? t("noPrint") : `${esc(ink(d.print))}, ${t(d.placement)}`;
     return `<article class="card order" aria-label="${esc(o.id)}">
       <div class="top">
         <div class="art" style="background: var(--soft)">${art}</div>
@@ -202,7 +202,7 @@
         <dt>${t("address")}</dt><dd>${esc(o.address) || "—"} ${o.address ? `<button class="btn light copy" data-copy="${esc(o.address)}" style="min-height:30px; padding:0 10px; font-size:12px; margin-left:4px">${t("copy")}</button>` : ""}</dd>
       </dl>
       <div class="actions">
-        ${d && d.svg ? `<a class="btn light" href="orders/${encodeURIComponent(o.id)}/file" download>${t("file")}</a>` : ""}
+        ${d && (d.svg || d.image) ? `<a class="btn light" href="orders/${encodeURIComponent(o.id)}/file" download>${t("file")}</a>` : ""}
         ${o.next ? `<button class="btn advance" data-id="${esc(o.id)}" data-next="${o.next}">${t(MARK[o.next])}</button>` : ""}
       </div>
     </article>`;

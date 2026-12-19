@@ -4,7 +4,7 @@
 // textures. Loaded only when someone opens the 3D view (three.js is large).
 import * as THREE from "three";
 import type { Product, Variant } from "../../shared/types";
-import { PHOTO, PRINT_TILE, blankBase, svgUrl } from "./ui";
+import { PHOTO, PRINT_TILE, blankBase, svgUrl, printBox, paintBlend } from "./ui";
 
 const SIZE = 1024; // photo and texture size
 const EDGE = 2; // grid cells at the outline kept flat
@@ -35,12 +35,15 @@ async function paint(product: Product, v: Variant, side: "front" | "back", photo
   x.fillStyle = base;
   x.fillRect(0, 0, SIZE, SIZE);
   const place = v.placement ?? "chest";
-  const art = await load(svgUrl(v.svg)).catch(() => null);
+  const art = await load(v.image ?? svgUrl(v.svg)).catch(() => null);
   if (art) {
     if (place === "chest" && side === "front") {
-      const s = Math.min(g.print.w / (art.width || 1), g.print.h / (art.height || 1));
-      const w = (art.width || g.print.w) * s, h = (art.height || g.print.h) * s;
-      x.drawImage(art, g.print.x + (g.print.w - w) / 2, g.print.y + (g.print.h - h) / 2, w, h);
+      const b = printBox(product, !!v.image);
+      const s = Math.min(b.w / (art.width || 1), b.h / (art.height || 1));
+      const w = (art.width || b.w) * s, h = (art.height || b.h) * s;
+      if (v.image) x.globalCompositeOperation = paintBlend(v.garmentColor);
+      x.drawImage(art, b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h);
+      x.globalCompositeOperation = "source-over";
     } else if (place !== "chest") {
       const [tc, tx] = canvas(PRINT_TILE, PRINT_TILE);
       tx.drawImage(art, 0, 0, PRINT_TILE, PRINT_TILE);

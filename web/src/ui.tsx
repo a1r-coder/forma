@@ -109,6 +109,17 @@ export const PHOTO = {
 } as const;
 export const PRINT_TILE = 120;
 
+// Painted artwork fills its whole square, so it gets a slightly bigger print area,
+// and it blends into the fabric: its background (painted in the blank's colour)
+// disappears, lighter on dark blanks and darker on light ones.
+export function printBox(product: Product, painted: boolean) {
+  const b = PHOTO[product].print;
+  if (!painted) return b;
+  const grow = 1.18, w = b.w * grow, h = b.h * grow;
+  return { x: b.x - (w - b.w) / 2, y: b.y - (h - b.h) / 2 + 6, w, h };
+}
+export const paintBlend = (hex: string) => (luminance(hex) < 128 ? "lighten" : "multiply");
+
 export function luminance(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
@@ -137,7 +148,7 @@ export function Mockup({ product, variant, label, side = "front" }: { product: P
   const g = PHOTO[product];
   const id = useId().replace(/:/g, "");
   const place = variant.placement ?? "chest";
-  const art = svgUrl(variant.svg);
+  const art = variant.image ?? svgUrl(variant.svg);
   const back = side === "back";
   const photo = back ? g.back : g.front;
   const { base, dark } = blankBase(variant.garmentColor);
@@ -167,10 +178,12 @@ export function Mockup({ product, variant, label, side = "front" }: { product: P
       <g mask={`url(#m${id})`} style={{ isolation: "isolate" }}>
         <rect {...full} fill={base} />
         <g filter={`url(#d${id})`}>
-          {place === "chest" && !back && <image href={art} x={g.print.x} y={g.print.y} width={g.print.w} height={g.print.h} preserveAspectRatio="xMidYMid meet" />}
+          {place === "chest" && !back && !variant.image && <image href={art} x={g.print.x} y={g.print.y} width={g.print.w} height={g.print.h} preserveAspectRatio="xMidYMid meet" />}
           {place === "sleeves" && <rect {...full} fill={`url(#p${id})`} clipPath={`url(#s${id})`} />}
           {place === "hem" && <rect {...full} fill={`url(#p${id})`} clipPath={`url(#h${id})`} />}
         </g>
+        {/* painted art blends with the fabric itself, so it sits outside the group above */}
+        {place === "chest" && !back && variant.image && ((b) => <image href={art} x={b.x} y={b.y} width={b.w} height={b.h} preserveAspectRatio="xMidYMid meet" filter={`url(#d${id})`} style={{ mixBlendMode: paintBlend(variant.garmentColor) }} />)(printBox(product, true))}
         <image href={photo} {...full} style={{ mixBlendMode: "multiply" }} filter={dark ? `url(#g${id})` : undefined} />
       </g>
     </svg>

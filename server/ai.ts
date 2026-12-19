@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { sanitizeSvg } from "./svg.ts";
+import { paint, paintingOn } from "./paint.ts";
 import type { Product, Variant } from "../shared/types.ts";
 
 const client = new Anthropic();
@@ -30,6 +31,11 @@ Rules for every artwork:
 - Keep each SVG under 6000 characters. Avoid hairlines thinner than 4 units: they will not print.
 - garmentColor must be one of these blank hex codes: ${Object.entries(BLANKS).map(([n, h]) => `${n} ${h}`).join(", ")}.
 
+Painted artwork: set painted to true ONLY when the person explicitly asks for a picture that vectors can't do: a painting, a photo or photorealistic image, watercolour, oil, anime or detailed illustration, a portrait, and the like (in any language). Otherwise painted is false and paintPrompt is "". When painted is true:
+- placement is "chest" for every version.
+- Still draw a simple svg for each version (it is the fallback if painting fails).
+- Write paintPrompt in English for an image model: the artwork alone, as a square, centred composition that fills most of the square, in the style asked for, on a flat, solid background of exactly the version's garmentColor (say the hex) so it blends into the fabric. No T-shirt, mockup, model or person wearing clothes, no frame, no border, no text unless the person asked for words (then spell them exactly). Make the three paintPrompts clearly different takes.
+
 Respect copyright and trademarks: no brand logos, sports club crests or characters owned by others. If the idea asks for one, make an original design in the same spirit and say so in the description.`;
 
 const VariantSchema = z.object({
@@ -39,8 +45,10 @@ const VariantSchema = z.object({
   inkColors: z.array(z.string()),
   svg: z.string(),
   placement: z.enum(["chest", "sleeves", "hem"]),
+  paintPrompt: z.string(),
 });
 const ResultSchema = z.object({
+  painted: z.boolean(),
   brief: z.object({ palette: z.string(), motif: z.string(), print: z.string() }),
   variants: z.array(VariantSchema).length(3),
 });
@@ -48,8 +56,9 @@ const ResultSchema = z.object({
 const jsonSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["brief", "variants"],
+  required: ["painted", "brief", "variants"],
   properties: {
+    painted: { type: "boolean", description: "true only if the person asked for a painting, photo or other non-vector picture" },
     brief: {
       type: "object",
       additionalProperties: false,
@@ -66,7 +75,7 @@ const jsonSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["name", "description", "garmentColor", "inkColors", "svg", "placement"],
+        required: ["name", "description", "garmentColor", "inkColors", "svg", "placement", "paintPrompt"],
         properties: {
           name: { type: "string", description: "1-2 words, e.g. 'Chest panel'" },
           description: { type: "string", description: "One short sentence a customer understands" },
@@ -74,6 +83,7 @@ const jsonSchema = {
           inkColors: { type: "array", items: { type: "string" } },
           svg: { type: "string" },
           placement: { type: "string", enum: ["chest", "sleeves", "hem"] },
+          paintPrompt: { type: "string", description: "Only when painted is true, else empty" },
         },
       },
     },
@@ -119,7 +129,7 @@ export async function generateDesigns(prompt: string, product: Product, prefs: {
   }
 
   const keys = ["A", "B", "C"] as const;
-  const variants: Variant[] = [];
+  const variants: (Variant & { paintPrompt?: string })[] = [];
   parsed.variants.forEach((v, i) => {
     const svg = sanitizeSvg(v.svg);
     if (!svg) return;
@@ -131,8 +141,23 @@ export async function generateDesigns(prompt: string, product: Product, prefs: {
       inkColors: v.inkColors.slice(0, 3),
       svg,
       placement: v.placement,
+      paintPrompt: v.paintPrompt,
     });
   });
   if (!variants.length) throw new DesignError("The designs came back unusable. Please try again.");
-  return { brief: parsed.brief, variants };
+
+  // Painted versions, only when the person asked for them. A version whose painting
+  // fails keeps its vector artwork, so the person always gets three designs.
+  let brief = parsed.brief;
+  if (parsed.painted && paintingOn()) {
+    const results = await Promise.allSettled(variants.map((v) => (v.paintPrompt ? paint(v.paintPrompt) : Promise.reject(new Error("no prompt")))));
+    results.forEach((r, i) => {
+      if (r.status === "fulfilled") (variants[i].image = r.value), (variants[i].placement = "chest");
+      else console.error("paint", variants[i].key, (r.reason as Error).message);
+    });
+    if (variants.some((v) => v.image)) brief = { ...brief, print: "DTF · full colour" };
+  } else if (parsed.painted) {
+    console.warn("A painted design was asked for, but Higgsfield is not set up (HF_CREDENTIALS).");
+  }
+  return { brief, variants: variants.map(({ paintPrompt: _p, ...v }) => v) };
 }

@@ -3,6 +3,7 @@ import { config } from "./config.ts";
 import { store } from "./store.ts";
 import { catalogDesign } from "./catalog.ts";
 import { approveLogin } from "./weblogin.ts";
+import { artFile } from "./paint.ts";
 import type { Order, OrderStatus, PlanPurchase } from "../shared/types.ts";
 
 export const bot = config.botToken ? new Bot(config.botToken) : null;
@@ -122,7 +123,11 @@ export async function sendToShop(o: Order) {
   const kb = shopKeyboard(order.id, "printing");
   try {
     if (variant && design?.brief.print !== "No print") {
-      await bot.api.sendDocument(config.shopChatId, new InputFile(Buffer.from(variant.svg), `${order.id}-${variant.key}.svg`), {
+      const painted = variant.image ? artFile(variant.image) : null;
+      const file = painted
+        ? new InputFile(painted, `${order.id}-${variant.key}${painted.slice(painted.lastIndexOf("."))}`)
+        : new InputFile(Buffer.from(variant.svg), `${order.id}-${variant.key}.svg`);
+      await bot.api.sendDocument(config.shopChatId, file, {
         caption,
         reply_markup: kb,
       });

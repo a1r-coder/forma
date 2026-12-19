@@ -57,3 +57,4 @@ Outside Telegram the app uses a local test user, so you can click through it in 
 4. On start the bot sets its own menu button (opens the Mini App), commands and description. To open Forma from a link like `t.me/<bot>/app`, also add a Mini App in @BotFather (`/newapp`) with the same domain.
 5. Add the bot to the print shop's group, send any message, and set `SHOP_CHAT_ID` to that group's id. The group gets each paid order with its print file, but no customer details.
 6. Staff send `/id` to the bot; put their ids in `SHOP_IDS` and yours in `ADMIN_IDS`. The print shop works from `/shop` (orders, phone, address, print files, status buttons) and you see statistics at `/admin`. Both log in through the bot.
+7. Optional: put a Higgsfield key (`id:secret`) in `HF_CREDENTIALS`. When someone asks for a painting, photo or illustration, Forma paints it with Higgsfield; the print shop gets the full-size picture. Without it those requests get vector designs.

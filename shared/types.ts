@@ -18,6 +18,7 @@ export interface Variant {
   garmentColor: string; // hex
   inkColors: string[]; // hex
   svg: string; // sanitized artwork, viewBox 0 0 600 600
+  image?: string; // painted artwork (/art/<file>), when the person asked for a painting or photo; svg is then a simple fallback
   placement?: Placement; // where the artwork is printed; chest when missing
 }
 

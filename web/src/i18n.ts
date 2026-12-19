@@ -272,6 +272,7 @@ const D: Record<string, Entry> = {
   "DTF · 1 colour": ["DTF · 1 цвет", "DTF · 1 rang"],
   "DTF · 2 colours": ["DTF · 2 цвета", "DTF · 2 rang"],
   "DTF · 3 colours": ["DTF · 3 цвета", "DTF · 3 rang"],
+  "DTF · full colour": ["DTF · полноцветная печать", "DTF · to'liq rangli"],
   "3 colours": ["3 цвета", "3 rang"],
   "Plain": ["Однотонный", "Oddiy"],
   "Pomegranate red": ["Гранатовый", "Anor qizil"],

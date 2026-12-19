@@ -1,0 +1,77 @@
+// Painted artwork through the Higgsfield API, used only when someone asks for a
+// painting, photo or other non-vector picture. The finished image is copied to
+// DATA_DIR/art (Higgsfield's own links expire) and served from /art/<file>.
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import sharp from "sharp";
+import { config } from "./config.ts";
+
+const API = process.env.HF_API_BASE || "https://api.higgsfield.ai"; // HF_API_BASE: only for local tests
+const MODEL = "higgsfield-ai/soul/v2/standard";
+export const ART_DIR = path.join(config.dataDir, "art");
+
+// "id:secret", from HF_CREDENTIALS or from HF_API_KEY_ID and HF_API_KEY_SECRET.
+const credentials = () =>
+  process.env.HF_CREDENTIALS?.trim() ||
+  (process.env.HF_API_KEY_ID && process.env.HF_API_KEY_SECRET ? `${process.env.HF_API_KEY_ID}:${process.env.HF_API_KEY_SECRET}` : "");
+
+export const paintingOn = () => credentials().includes(":");
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function hf(url: string, init?: RequestInit) {
+  const res = await fetch(url, {
+    ...init,
+    headers: { Authorization: `Key ${credentials()}`, "Content-Type": "application/json", ...(init?.headers ?? {}) },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Higgsfield ${res.status}: ${JSON.stringify(body).slice(0, 200)}`);
+  return body as { status?: string; request_id?: string; status_url?: string; images?: { url: string }[]; error?: string };
+}
+
+// Paints one square picture and returns its app path, e.g. /art/3f2a….png.
+export async function paint(prompt: string, timeoutMs = 150_000): Promise<string> {
+  const job = await hf(`${API}/${MODEL}`, {
+    method: "POST",
+    headers: { "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify({ prompt, aspect_ratio: "1:1", resolution: "1080p", batch_size: 1 }),
+  });
+  const statusUrl = job.status_url ?? `${API}/requests/${job.request_id}/status`;
+  const until = Date.now() + timeoutMs;
+  let wait = 2000;
+  for (;;) {
+    await sleep(wait + Math.random() * 500);
+    wait = Math.min(wait * 1.5, 8000);
+    const s = await hf(statusUrl);
+    if (s.status === "completed" && s.images?.[0]?.url) return save(s.images[0].url);
+    if (s.status === "failed" || s.status === "nsfw" || s.status === "canceled") throw new Error(`Higgsfield ${s.status}${s.error ? `: ${s.error}` : ""}`);
+    if (Date.now() > until) throw new Error("Higgsfield took too long");
+  }
+}
+
+// Keeps the full picture for printing and a small copy for showing in the app:
+// /art/<id>.webp is what the app loads, /art/<id>.<png|jpg|webp> next to it prints.
+async function save(url: string) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Could not download the painting (${res.status})`);
+  const type = res.headers.get("content-type") ?? "";
+  const ext = type.includes("png") ? "png" : type.includes("webp") ? "webp" : "jpg";
+  const id = crypto.randomUUID();
+  const data = Buffer.from(await res.arrayBuffer());
+  fs.mkdirSync(ART_DIR, { recursive: true });
+  fs.writeFileSync(path.join(ART_DIR, `${id}-print.${ext}`), data);
+  await sharp(data).resize(900, 900, { fit: "inside" }).webp({ quality: 84 }).toFile(path.join(ART_DIR, `${id}.webp`));
+  return `/art/${id}.webp`;
+}
+
+// The full-size print file behind an /art/<id>.webp path, for the print shop.
+export function artFile(appPath: string) {
+  const id = path.basename(appPath).replace(/\.webp$/, "");
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  for (const ext of ["png", "jpg", "webp"]) {
+    const file = path.join(ART_DIR, `${id}-print.${ext}`);
+    if (fs.existsSync(file)) return file;
+  }
+  return null;
+}

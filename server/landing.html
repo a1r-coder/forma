@@ -252,12 +252,18 @@
   const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255); };
   const art = (v, product) => {
     const g = PHOTO[product] || PHOTO.tee;
-    const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(v.svg)}`;
+    const url = v.image || `data:image/svg+xml;charset=utf-8,${encodeURIComponent(v.svg)}`;
     const place = v.placement || "chest";
     const mask = `-webkit-mask:var(--photo) center/contain no-repeat;mask:var(--photo) center/contain no-repeat`;
     const poly = (pts) => `polygon(${pts.reduce((a, x, i) => a + (i % 2 ? ` ${x}%` : `${i ? "," : ""}${x}%`), "")})`;
     let layer = "";
-    if (place === "chest") { const [x, y, w, h] = g.print; layer = `<img class="art" alt="" src="${url}" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%">`; }
+    if (place === "chest") {
+      let [x, y, w, h] = g.print;
+      // painted artwork: a little bigger, and its background blends into the fabric
+      if (v.image) { const k = 1.18; x -= (w * k - w) / 2; y -= (h * k - h) / 2 - 0.6; w *= k; h *= k; }
+      const blend = v.image ? `;mix-blend-mode:${lum(v.garmentColor) < 128 ? "lighten" : "multiply"}` : "";
+      layer = `<img class="art" alt="" src="${url}" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%${blend}">`;
+    }
     else {
       const tile = (clip) => `<i class="tiles" style="inset:0;background-image:url('${url}');clip-path:${clip};${mask}"></i>`;
       layer = place === "sleeves" ? g.sleeves.map((p) => tile(poly(p))).join("") : tile(`inset(${g.hem[1]}% ${100 - g.hem[2]}% 0 ${g.hem[0]}%)`);
