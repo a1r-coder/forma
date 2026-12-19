@@ -113,3 +113,25 @@ export function artFile(appPath: string) {
   }
   return null;
 }
+
+// The person's own picture (PNG, JPG or WebP), uploaded from their phone. Kept in
+// full for printing and as a small WebP for the app, transparency included.
+export class UploadError extends Error {}
+export async function saveUpload(data: Buffer) {
+  let meta: Awaited<ReturnType<ReturnType<typeof sharp>["metadata"]>>;
+  try {
+    meta = await sharp(data, { limitInputPixels: 80_000_000 }).metadata();
+  } catch {
+    throw new UploadError("That file isn't a picture we can print. Use a PNG or JPG.");
+  }
+  const ext = meta.format === "png" ? "png" : meta.format === "jpeg" ? "jpg" : meta.format === "webp" ? "webp" : null;
+  if (!ext) throw new UploadError("That file isn't a picture we can print. Use a PNG or JPG.");
+  if (Math.min(meta.width ?? 0, meta.height ?? 0) < 300) throw new UploadError("This picture is too small to print well. Use one at least 300 pixels wide.");
+  const id = crypto.randomUUID();
+  fs.mkdirSync(ART_DIR, { recursive: true });
+  // .rotate() applies the phone's orientation, so the print is the right way up
+  const print = await sharp(data).rotate().toBuffer();
+  fs.writeFileSync(path.join(ART_DIR, `${id}-print.${ext}`), print);
+  await sharp(print).resize(900, 900, { fit: "inside" }).webp({ quality: 86, alphaQuality: 90 }).toFile(path.join(ART_DIR, `${id}.webp`));
+  return { image: `/art/${id}.webp`, width: meta.width!, height: meta.height!, alpha: !!meta.hasAlpha };
+}

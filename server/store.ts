@@ -219,7 +219,8 @@ export const store = {
     const ordered = new Set(
       data.orders.filter((o) => o.status !== "awaiting_payment" && o.status !== "cancelled").map((o) => o.designId),
     );
-    return data.designs.filter((d) => ordered.has(d.id)).slice(0, limit);
+    // people's own uploaded pictures stay private
+    return data.designs.filter((d) => ordered.has(d.id) && !d.variants.some((v) => v.own)).slice(0, limit);
   },
   designsBy(userId: number) {
     return data.designs.filter((d) => d.userId === userId);

@@ -259,6 +259,8 @@ async function modelShape(product: Product) {
 
 export interface Garment3D {
   setAngle(deg: number): void;
+  /** 1 = whole garment; up to 3 = close up on the print */
+  setZoom(z: number): void;
   dispose(): void;
 }
 
@@ -335,6 +337,12 @@ export async function mountGarment(el: HTMLElement, product: Product, v: Variant
   return {
     setAngle(deg) {
       garment.rotation.y = (deg * Math.PI) / 180;
+      renderer.render(scene, camera);
+    },
+    setZoom(z) {
+      // narrow the lens rather than move the camera, so the garment never clips it
+      camera.zoom = Math.min(3, Math.max(1, z));
+      camera.updateProjectionMatrix();
       renderer.render(scene, camera);
     },
     dispose() {

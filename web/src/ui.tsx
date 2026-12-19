@@ -22,6 +22,25 @@ const P: Record<string, ReactNode> = {
   back: <path d="M15 5 8 12l7 7" />,
   chev: <path d="m9 6 6 6-6 6" />,
   check: <path d="M20 6 9 17l-5-5" />,
+  // the AI mark: one big sparkle and a small one
+  ai: (
+    <>
+      <path d="M10 3.5c.6 4.6 2.4 6.4 7 7-4.6.6-6.4 2.4-7 7-.6-4.6-2.4-6.4-7-7 4.6-.6 6.4-2.4 7-7Z" />
+      <path className="ai-twinkle" d="M18.5 2.5c.25 1.7.8 2.25 2.5 2.5-1.7.25-2.25.8-2.5 2.5-.25-1.7-.8-2.25-2.5-2.5 1.7-.25 2.25-.8 2.5-2.5Z" />
+    </>
+  ),
+  copy: (
+    <>
+      <rect x="8" y="8" width="12" height="12" rx="2.5" />
+      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+    </>
+  ),
+  upload: (
+    <>
+      <path d="M12 16V4M7 9l5-5 5 5" />
+      <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
+    </>
+  ),
   share: (
     <>
       <path d="M12 3v13M7 8l5-5 5 5" />
@@ -187,8 +206,8 @@ export function Mockup({ product, variant, label, side = "front", prints }: { pr
           {place === "hem" && <rect {...full} fill={`url(#p${id})`} clipPath={`url(#h${id})`} />}
         </g>
         {/* painted art blends with the fabric itself, so it sits outside the group above */}
-        {prints && variant.image && prints.filter((p) => spotDef(product, p.spot).side === side).map((p) => <image key={p.spot} href={art} x={p.x - p.w / 2} y={p.y - p.w / 2} width={p.w} height={p.w} preserveAspectRatio="xMidYMid meet" filter={`url(#d${id})`} style={{ mixBlendMode: paintBlend(variant.garmentColor) }} />)}
-        {!prints && place === "chest" && !back && variant.image && ((b) => <image href={art} x={b.x} y={b.y} width={b.w} height={b.h} preserveAspectRatio="xMidYMid meet" filter={`url(#d${id})`} style={{ mixBlendMode: paintBlend(variant.garmentColor) }} />)(printBox(product, true))}
+        {prints && variant.image && prints.filter((p) => spotDef(product, p.spot).side === side).map((p) => <image key={p.spot} href={art} x={p.x - p.w / 2} y={p.y - p.w / 2} width={p.w} height={p.w} preserveAspectRatio="xMidYMid meet" filter={`url(#d${id})`} style={{ mixBlendMode: variant.own ? "normal" : paintBlend(variant.garmentColor) }} />)}
+        {!prints && place === "chest" && !back && variant.image && ((b) => <image href={art} x={b.x} y={b.y} width={b.w} height={b.h} preserveAspectRatio="xMidYMid meet" filter={`url(#d${id})`} style={{ mixBlendMode: variant.own ? "normal" : paintBlend(variant.garmentColor) }} />)(printBox(product, true))}
         <image href={photo} {...full} style={{ mixBlendMode: "multiply" }} filter={dark ? `url(#g${id})` : undefined} />
       </g>
     </svg>

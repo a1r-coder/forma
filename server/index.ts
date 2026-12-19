@@ -10,7 +10,7 @@ import { requireUser } from "./auth.ts";
 import { generateDesigns, improvePrompt, DesignError } from "./ai.ts";
 import { adminRouter } from "./admin.ts";
 import { shopRouter } from "./shop.ts";
-import { ART_DIR, checkPainting } from "./paint.ts";
+import { ART_DIR, checkPainting, saveUpload, UploadError } from "./paint.ts";
 import { setupBot, sendToShop, sendRequest, createInvoiceLink, createPlanInvoiceLink, planActivated, botUsername, stopBot } from "./bot.ts";
 import { BASICS, READY, PAINTED, catalogDesign } from "./catalog.ts";
 import { clampPrint } from "../shared/spots.ts";
@@ -111,6 +111,44 @@ api.post("/designs", async (req, res) => {
     console.error("generate", e);
     res.status(502).json({ error: "Designing failed. Please try again." });
   }
+});
+
+// "Use my own picture": the person uploads a PNG or JPG and it becomes a design
+// they can place and order. Free (no AI is used), but limited per hour.
+const uploads = new Map<number, number[]>();
+api.post("/designs/upload", express.raw({ type: ["image/png", "image/jpeg", "image/webp"], limit: "15mb" }), async (req, res) => {
+  const product = req.query.product === "tee" ? "tee" : req.query.product === "hoodie" ? "hoodie" : null;
+  const color = /^#[0-9A-Fa-f]{6}$/.test(String(req.query.color ?? "")) ? String(req.query.color) : "#F5F5F2";
+  if (!product || !Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ error: "Choose a PNG or JPG picture." });
+  const now = Date.now();
+  const list = (uploads.get(req.user!.id) ?? []).filter((t) => now - t < 3600_000);
+  if (list.length >= 20) return res.status(429).json({ error: "You've uploaded a lot of pictures this hour. Try again a bit later." });
+  uploads.set(req.user!.id, [...list, now]);
+  try {
+    const up = await saveUpload(req.body);
+    const design: Design = {
+      id: crypto.randomUUID().slice(0, 8),
+      userId: req.user!.id,
+      author: req.user!.first_name ?? "Someone",
+      prompt: "My own picture",
+      product,
+      brief: { palette: "Your colours", motif: "Your picture", print: "Full-colour print" },
+      variants: [{ key: "A", name: "Your picture", description: "Place it where you like, then order.", garmentColor: color, inkColors: [], svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"></svg>', image: up.image, placement: "chest", own: true }],
+      createdAt: now,
+    };
+    store.addDesign(design);
+    res.json(design);
+  } catch (e) {
+    if (e instanceof UploadError) return res.status(422).json({ error: e.message });
+    console.error("upload", e);
+    res.status(500).json({ error: "Couldn't upload that picture. Please try again." });
+  }
+});
+
+// A picture over 15 MB, or a body that isn't one, gets a plain message instead of an HTML error page.
+api.use("/designs/upload", (err: { type?: string }, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (err?.type === "entity.too.large") return res.status(413).json({ error: "This picture is too big. Use one under 15 MB." });
+  next(err);
 });
 
 api.post("/designs/stop", (req, res) => {

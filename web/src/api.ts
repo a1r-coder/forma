@@ -48,6 +48,9 @@ export const api = {
     call<Design>("/designs", { method: "POST", body: JSON.stringify({ prompt, product, ...prefs }), headers: { "x-run-id": runId }, signal }),
   createDesign: (prompt: string, product: "tee" | "hoodie", prefs?: { color?: string; placement?: string }) =>
     call<Design>("/designs", { method: "POST", body: JSON.stringify({ prompt, product, ...prefs }) }),
+  // The person's own picture becomes a design (free; no AI is used).
+  uploadDesign: (file: File, product: "tee" | "hoodie", color?: string) =>
+    call<Design>(`/designs/upload?product=${product}${color ? `&color=${encodeURIComponent(color)}` : ""}`, { method: "POST", body: file, headers: { "content-type": file.type } }),
   saved: () => call<Design[]>("/saved"),
   setSaved: (id: string, on: boolean) => call<{ ids: string[] }>(`/saved/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ on }) }),
   chats: () => call<ChatWithDesigns[]>("/chats"),

@@ -65,6 +65,11 @@ button:active, .tap:active { transform: scale(.96); }
 .badge { width: 30px; height: 30px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex: none; }
 .glasschip { padding: 7px 12px; border-radius: 999px; color: var(--ink); background: var(--chip); backdrop-filter: blur(16px) saturate(180%); box-shadow: inset 0 1px 1px rgba(255,255,255,.85), 0 4px 12px -4px rgba(0,0,0,.15); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .bubble { align-self: flex-end; max-width: 82%; background: var(--ink); color: var(--on-ink); padding: 11px 14px; border-radius: 20px 20px 6px 20px; font-size: 14px; line-height: 1.4; margin: 0; }
+.user-msg { align-self: flex-end; align-items: flex-end; gap: 4px; max-width: 82%; }
+.user-msg .bubble { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-act { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 9px; border: 0; border-radius: 999px; background: transparent; color: var(--muted, #8a8a8a); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: background .15s, color .15s; }
+.msg-act:hover, .msg-act:focus-visible { background: rgba(127,127,127,.12); color: var(--ink); }
+.msg-act:active { transform: scale(.96); }
 
 .masonry { display: flex; gap: 8px; align-items: flex-start; }
 .masonry > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -81,6 +86,8 @@ button:active, .tap:active { transform: scale(.96); }
 .bottom { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 12px calc(var(--bottom) + 12px); background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(16px); border-top: 1px solid var(--line); z-index: 20; }
 .bottom > div { max-width: 496px; margin: 0 auto; }
 .field { height: 48px; width: 100%; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 0 14px; font-size: 15px; }
+.field-bad { border-color: var(--bad, #d93025); box-shadow: 0 0 0 3px rgba(217,48,37,.12); }
+.need { margin: 0; color: var(--bad, #d93025); font-size: 13px; font-weight: 600; line-height: 1.35; }
 textarea.field { height: auto; padding: 12px 14px; resize: none; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
@@ -138,7 +145,23 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 .thumb { transition: border-color .2s ease, transform .2s var(--spring); }
 .thumb[aria-pressed="true"] { transform: translateY(-3px); }
 .fab { transition: transform .2s var(--spring); }
-.fab:active { transform: scale(.9) rotate(90deg); }
+.fab:active { transform: scale(.9); }
+/* The AI button opens into a "Generate design" pill, holds, and closes back to a
+   circle, every 9 s. It is right-anchored, so it grows to the left. */
+.fab { width: 62px; padding: 0 19px 0 17px; justify-content: flex-start; gap: 10px; overflow: hidden; white-space: nowrap; animation: fab-open 9s cubic-bezier(.2,.8,.2,1) 1.2s infinite; }
+.fab-icon { flex: none; display: flex; width: 27px; height: 27px; animation: fab-spin 9s cubic-bezier(.2,.8,.2,1) 1.2s infinite; }
+.fab-label { font-size: 15px; font-weight: 650; letter-spacing: -.1px; opacity: 0; animation: fab-text 9s ease 1.2s infinite; }
+.fab .ai-twinkle { transform-origin: 18.5px 5px; animation: ai-twinkle 1.8s ease-in-out infinite; }
+.fab::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(105deg, transparent 30%, rgba(255,255,255,.28) 50%, transparent 70%); transform: translateX(-120%); animation: fab-shine 9s ease 1.2s infinite; }
+@keyframes fab-open { 0%, 3% { width: 62px; } 9%, 38% { width: var(--fab-open, 196px); } 46%, 100% { width: 62px; } }
+@keyframes fab-text { 0%, 5% { opacity: 0; } 11%, 35% { opacity: 1; } 41%, 100% { opacity: 0; } }
+@keyframes fab-spin { 0%, 2% { transform: rotate(0) scale(1); } 9% { transform: rotate(180deg) scale(1.12); } 14%, 100% { transform: rotate(180deg) scale(1); } }
+@keyframes fab-shine { 0%, 12% { transform: translateX(-120%); } 26%, 100% { transform: translateX(120%); } }
+@keyframes ai-twinkle { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.45); opacity: .55; } }
+html[lang="ru"] .fab, html[lang="uz"] .fab { --fab-open: 206px; }
+.fab.compact, .fab.compact .fab-icon, .fab.compact .fab-label, .fab.compact::after { animation: none; }
+.fab.compact { width: 62px; }
+@media (prefers-reduced-motion: reduce) { .fab, .fab-icon, .fab-label, .fab::after, .fab .ai-twinkle { animation: none; } }
 /* ---- splash ---- */
 .splash { position: fixed; inset: 0; z-index: 100; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; transition: opacity .35s ease, visibility .35s; }
 .splash.out { opacity: 0; visibility: hidden; }

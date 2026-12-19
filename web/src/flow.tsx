@@ -46,6 +46,13 @@ const W: Record<string, [ru: string, uz: string]> = {
   "Sending…": ["Отправляем…", "Yuborilmoqda…"],
   "Add the address and your phone.": ["Добавьте адрес и телефон.", "Manzil va telefonni qo'shing."],
   "Pick a delivery time.": ["Выберите время доставки.", "Yetkazish vaqtini tanlang."],
+  "Write your street and house, or move the pin.": ["Укажите улицу и дом или передвиньте метку.", "Ko‘cha va uyni yozing yoki belgini suring."],
+  "Add your phone number so we can call you.": ["Добавьте номер телефона, чтобы мы могли позвонить.", "Qo‘ng‘iroq qilishimiz uchun telefon raqamingizni yozing."],
+  "That number looks too short.": ["Номер слишком короткий.", "Raqam juda qisqa."],
+  "Still needed: {list}": ["Ещё нужно: {list}", "Yana kerak: {list}"],
+  "address": ["адрес", "manzil"],
+  "phone": ["телефон", "telefon"],
+  "delivery time": ["время доставки", "yetkazish vaqti"],
   "{n} pc": ["{n} шт.", "{n} dona"],
   "Pin on the map": ["Метка на карте", "Xaritadagi belgi"],
 };
@@ -178,6 +185,16 @@ export function Delivery({ nav, design, variant, draft }: { nav: Nav; design: De
   const [day, setDay] = useState(days[0].iso);
   const [win, setWin] = useState<string | null>(null);
   const typed = useRef(!!mem.address); // the person typed an address: don't overwrite it from the map
+  // After the first Continue, every missing field says so right where it is.
+  const [tried, setTried] = useState(false);
+  const digits = phone.replace(/\D/g, "").length;
+  const problems = {
+    address: address.trim().length < 5 ? tf("Write your street and house, or move the pin.") : null,
+    phone: digits === 0 ? tf("Add your phone number so we can call you.") : digits < 9 ? tf("That number looks too short.") : null,
+    time: win ? null : tf("Pick a delivery time."),
+  };
+  const missing = (["address", "phone", "time"] as const).filter((k) => problems[k]);
+  const show = (k: keyof typeof problems) => tried && problems[k];
 
   // Fill the address from the pin (OpenStreetMap), unless they typed their own.
   useEffect(() => {
@@ -223,8 +240,13 @@ export function Delivery({ nav, design, variant, draft }: { nav: Nav; design: De
   }
 
   function next() {
-    if (phone.trim().length < 7 || address.trim().length < 5) return toast(tf("Add the address and your phone."), "warn");
-    if (!win) return toast(tf("Pick a delivery time."), "warn");
+    if (missing.length) {
+      setTried(true);
+      haptic("error");
+      toast(tf("Still needed: {list}", { list: missing.map((k) => tf(k === "time" ? "delivery time" : k)).join(", ") }), "warn");
+      document.getElementById(`need-${missing[0]}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     const saved: Saved = { phone: phone.trim(), address: address.trim(), addressNote: note.trim(), ...(loc !== TASHKENT ? { location: loc } : {}) };
     localStorage.setItem("forma.delivery", JSON.stringify(saved));
     haptic();
@@ -232,7 +254,7 @@ export function Delivery({ nav, design, variant, draft }: { nav: Nav; design: De
       name: "review",
       design,
       variant,
-      draft: { ...draft, phone: saved.phone, address: saved.address, ...(saved.addressNote ? { addressNote: saved.addressNote } : {}), ...(saved.location ? { location: saved.location } : {}), deliveryDate: day, deliveryWindow: win },
+      draft: { ...draft, phone: saved.phone, address: saved.address, ...(saved.addressNote ? { addressNote: saved.addressNote } : {}), ...(saved.location ? { location: saved.location } : {}), deliveryDate: day, deliveryWindow: win ?? undefined },
     });
   }
 
@@ -254,17 +276,19 @@ export function Delivery({ nav, design, variant, draft }: { nav: Nav; design: De
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="4" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></svg>
           {finding ? tf("Finding you…") : tf("Use my location")}
         </button>
-        <div className="col" style={{ gap: 8 }}>
+        <div className="col" id="need-address" style={{ gap: 8 }}>
           <label className="label" htmlFor="addr">{tf("Address")}</label>
-          <input id="addr" className="field" autoComplete="street-address" placeholder={tf("Street, house")} value={address} onChange={(e) => ((typed.current = true), setAddress(e.target.value))} />
+          <input id="addr" className={"field" + (show("address") ? " field-bad" : "")} aria-invalid={!!show("address")} autoComplete="street-address" placeholder={tf("Street, house")} value={address} onChange={(e) => ((typed.current = true), setAddress(e.target.value))} />
           <input className="field" aria-label={tf("Flat, entrance, floor, landmark")} placeholder={tf("Flat, entrance, floor, landmark")} value={note} onChange={(e) => setNote(e.target.value)} />
+          {show("address") && <p className="need" role="alert">{problems.address}</p>}
         </div>
-        <div className="col" style={{ gap: 8 }}>
+        <div className="col" id="need-phone" style={{ gap: 8 }}>
           <label className="label" htmlFor="tel">{tf("Phone")}</label>
-          <input id="tel" className="field" type="tel" inputMode="tel" autoComplete="tel" placeholder="+998 90 123 45 67" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <input id="tel" className={"field" + (show("phone") ? " field-bad" : "")} aria-invalid={!!show("phone")} type="tel" inputMode="tel" autoComplete="tel" placeholder="+998 90 123 45 67" value={phone} onChange={(e) => setPhone(e.target.value)} />
           {tg?.requestContact && <button className="linkbtn" style={{ alignSelf: "flex-start" }} onClick={telegramPhone}>{tf("Use my Telegram number")}</button>}
+          {show("phone") && <p className="need" role="alert">{problems.phone}</p>}
         </div>
-        <div className="col" style={{ gap: 10 }}>
+        <div className="col" id="need-time" style={{ gap: 10 }}>
           <span className="label">{tf("When should we deliver?")}</span>
           <div className="row" style={{ gap: 8, overflowX: "auto", margin: "0 -18px", padding: "0 18px" }}>
             {days.map((d) => (
@@ -276,12 +300,14 @@ export function Delivery({ nav, design, variant, draft }: { nav: Nav; design: De
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             {WINDOWS.map((w) => (
-              <button key={w} aria-pressed={win === w} onClick={() => (haptic(), setWin(w))} className="pill" style={{ height: 44, justifyContent: "center", ...chip(win === w) }}>{w.replace("-", " – ")}</button>
+              <button key={w} aria-pressed={win === w} onClick={() => (haptic(), setWin(w))} className="pill" style={{ height: 44, justifyContent: "center", ...(show("time") ? { borderColor: "var(--bad, #d93025)" } : {}), ...chip(win === w) }}>{w.replace("-", " – ")}</button>
             ))}
           </div>
+          {show("time") && <p className="need" role="alert">{problems.time}</p>}
         </div>
       </div>
-      <div className="bottom">
+      <div className="bottom col" style={{ gap: 8 }}>
+        {tried && missing.length > 0 && <p className="need" style={{ textAlign: "center" }}>{tf("Still needed: {list}", { list: missing.map((k) => tf(k === "time" ? "delivery time" : k)).join(", ") })}</p>}
         <button className="btn" style={{ width: "100%" }} onClick={next}>{tf("Continue")}</button>
       </div>
     </div>

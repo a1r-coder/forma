@@ -8,6 +8,7 @@ import { SaveButton, tf } from "./flow";
 import type { OrderDraft, ChatWithDesigns } from "./api";
 import { SIZES, STATUS_STEPS, type Allowance, type Design, type Placement, type Product, type Size, type Variant } from "../../shared/types";
 import { Sheet, toast } from "./overlay";
+import { openZoom, zt } from "./zoom";
 import { t, lang, setLang, LANGS, WHIMSY, productWord, productLabel } from "./i18n";
 
 export type Route =
@@ -170,8 +171,10 @@ export function BottomNav({ nav, active, compact = false }: { nav: Nav; active: 
           </button>
         ))}
       </nav>
-      <button className={`fab ${compact ? "compact" : ""}`} aria-label={t("Create a design")} onClick={() => nav.present({ name: "create" })}>
-        <Icon name="plus" size={28} stroke={2.2} />
+      {/* The AI button: a sparkle that now and then opens into "Generate design" and closes again. */}
+      <button className={`fab ${compact ? "compact" : ""}`} aria-label={t("Generate design")} onClick={() => nav.present({ name: "create" })}>
+        <span className="fab-icon"><Icon name="ai" size={27} stroke={2} /></span>
+        <span className="fab-label" aria-hidden="true">{t("Generate design")}</span>
       </button>
     </>
   );
@@ -563,7 +566,7 @@ const PLACEMENTS: { key: Placement | undefined; label: string; hint: string }[] 
 
 type Msg =
   | { id: number; role: "user"; text: string }
-  | { id: number; role: "ai"; status: "working" | "done" | "error"; step: number; design?: Design; error?: string; code?: string; request: { prompt: string; product: Product; prefs: Prefs } };
+  | { id: number; role: "ai"; status: "working" | "done" | "error"; step: number; design?: Design; error?: string; code?: string; upload?: File; request: { prompt: string; product: Product; prefs: Prefs } };
 let msgId = 1;
 const CHAT_STEPS = ["Reading your idea", "Writing the brief", "Drawing 3 versions", "Checking print size and colours"];
 
@@ -613,6 +616,8 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
   const end = useRef<HTMLDivElement>(null);
   const busy = msgs.some((m) => m.role === "ai" && m.status === "working");
   const lastDesign = [...msgs].reverse().find((m): m is Extract<Msg, { role: "ai" }> => m.role === "ai" && !!m.design)?.design;
+  // an uploaded picture can't be redrawn, so a message after it starts a new design
+  const refine = lastDesign && !lastDesign.variants.some((v) => v.own) ? lastDesign : undefined;
   const chatting = msgs.length > 0;
   const me = useLoad("me", api.me);
   const left = me.data?.allowance.left;
@@ -652,6 +657,24 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
     setTimeout(() => me.refresh().catch(() => undefined), 1500); // the design is given back a moment later
   };
 
+  // "Use my own picture": a PNG or JPG from the phone becomes a design to place and order.
+  const fileRef = useRef<HTMLInputElement>(null);
+  const upload = (file: File, aiId: number) => {
+    api.uploadDesign(file, lastDesign?.product ?? product, prefs.color)
+      .then((design) => (haptic("success"), update(aiId, { status: "done", design, step: CHAT_STEPS.length }), persist([{ role: "ai", designId: design.id }])))
+      .catch((e) => (haptic("error"), update(aiId, { status: "error", error: e.message })));
+  };
+  const pickFile = (file: File | undefined) => {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return toast(t("Use a PNG or JPG picture."));
+    if (file.size > 15 * 1024 * 1024) return toast(t("This picture is too big. Use one under 15 MB."));
+    if (busy) return toast(t("Still drawing the last one"));
+    haptic();
+    const ai: Msg = { id: msgId++, role: "ai", status: "working", step: 0, upload: file, request: { prompt: "", product: lastDesign?.product ?? product, prefs } };
+    setMsgs((all) => [...all, ai]);
+    upload(file, ai.id);
+  };
+
   // "Improve my prompt": Claude rewrites the idea; Undo puts the original back.
   const [improving, setImproving] = useState(false);
   const before = useRef<string | null>(null);
@@ -679,8 +702,8 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
     if (left === 0) return nav.present({ name: "plan" });
     haptic();
     // a follow-up refines the last design; the first message starts a new one
-    const req = lastDesign
-      ? { prompt: `${lastDesign.prompt}. Change: ${text}`, product: lastDesign.product, prefs }
+    const req = refine
+      ? { prompt: `${refine.prompt}. Change: ${text}`, product: refine.product, prefs }
       : { prompt: text, product, prefs };
     const user: Msg = { id: msgId++, role: "user", text };
     const ai: Msg = { id: msgId++, role: "ai", status: "working", step: 0, request: req };
@@ -692,6 +715,7 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
   };
   const retry = (m: Extract<Msg, { role: "ai" }>) => {
     update(m.id, { status: "working", step: 0, error: undefined });
+    if (m.upload) return upload(m.upload, m.id);
     run(m.request, m.id);
   };
 
@@ -736,22 +760,28 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
 
       {chatting && (
         <div className="col" style={{ gap: 18, marginTop: 20 }} role="log" aria-live="polite">
-          {msgs.map((m) => (m.role === "user" ? <p key={m.id} className="bubble msg-in">{m.text}</p> : <AiReply key={m.id} m={m} nav={nav} onRetry={() => (left === 0 ? nav.present({ name: "plan" }) : retry(m))} />))}
+          {msgs.map((m) => (m.role === "user" ? <UserMsg key={m.id} text={m.text} /> : <AiReply key={m.id} m={m} nav={nav} onRetry={() => (left === 0 && !m.upload ? nav.present({ name: "plan" }) : retry(m))} />))}
           <div ref={end} />
         </div>
       )}
 
       <div className="card composer" style={{ borderRadius: 28, padding: "16px 12px 12px 18px", boxShadow: "0 10px 30px rgba(0,0,0,.12)" }}>
         <EngineChip />
+        {/* the free-designs counter sits on the top line, so the buttons below have room */}
+        <span className="small muted" style={{ position: "absolute", top: 16, right: 18, height: 34, display: "flex", alignItems: "center", whiteSpace: "nowrap" }}>{busy ? t("Drawing…") : me.data ? leftLabel(me.data.allowance) : ""}</span>
         <label htmlFor="prompt" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{chatting ? t("Ask for a change") : t("Describe your design")}</label>
         <textarea id="prompt" ref={ref} rows={chatting ? 1 : 2} value={prompt} maxLength={400} enterKeyHint="send"
           onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), send())}
-          onChange={(e) => setPrompt(e.target.value)} placeholder={chatting ? t("Ask for a change, e.g. smaller tiles") : t("Describe your design")} style={{ width: "100%", border: "none", resize: "none", lineHeight: 1.35, background: "transparent", padding: 0, outline: "none", color: "var(--ink)" }} />
+          onChange={(e) => setPrompt(e.target.value)} placeholder={refine ? t("Ask for a change, e.g. smaller tiles") : t("Describe your design")} style={{ width: "100%", border: "none", resize: "none", lineHeight: 1.35, background: "transparent", padding: 0, outline: "none", color: "var(--ink)" }} />
         <div className="row" style={{ marginTop: 10, gap: 6 }}>
           <button className="pill" style={{ height: 36 }} aria-label={t("Design options")} onClick={() => (ref.current?.blur(), setOptions(true))}>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
             {colourName || prefs.placement ? [colourName, prefs.placement && ((l) => l && t(l))(PLACEMENTS.find((p) => p.key === prefs.placement)?.label)].filter(Boolean).join(" · ") : t("Options")}
           </button>
+          <button className="circle" style={{ width: 36, height: 36, boxShadow: "none", flex: "none" }} aria-label={t("Use my own picture")} title={t("Use my own picture")} disabled={busy} onClick={() => (ref.current?.blur(), fileRef.current?.click())}>
+            <Icon name="upload" size={17} stroke={2} />
+          </button>
+          <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => (pickFile(e.target.files?.[0]), (e.target.value = ""))} />
           {before.current !== null && !improving ? (
             <button className="pill" style={{ height: 36 }} onClick={() => (haptic(), setPrompt(before.current ?? ""), (before.current = null))}>{t("Undo")}</button>
           ) : (
@@ -760,7 +790,7 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
               {improving ? t("Improving…") : t("Improve")}
             </button>
           )}
-          <span className="small muted grow" style={{ textAlign: "right", paddingRight: 4 }}>{busy ? t("Drawing…") : me.data ? leftLabel(me.data.allowance) : ""}</span>
+          <span className="grow" />
           {busy ? (
             <button className="circle" style={{ background: "var(--ink)", color: "var(--on-ink)", border: "none", boxShadow: "none", width: 44, height: 44 }} aria-label={t("Stop")} onClick={stopDrawing}>
               <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor" /></svg>
@@ -865,6 +895,15 @@ function AiReply({ m, nav, onRetry }: { m: Extract<Msg, { role: "ai" }>; nav: Na
       <span style={{ fontWeight: 600, fontSize: 14 }}>Forma Studio AI</span>
     </div>
   );
+  if (m.status === "working" && m.upload) {
+    return (
+      <div className="col msg-in" style={{ gap: 10 }}>
+        {head}
+        <Whimsy step={t("Uploading your picture")} />
+        <div className="shimmer" style={{ height: 120, borderRadius: 18 }} />
+      </div>
+    );
+  }
   if (m.status === "working") {
     return (
       <div className="col msg-in" style={{ gap: 10 }}>
@@ -890,7 +929,7 @@ function AiReply({ m, nav, onRetry }: { m: Extract<Msg, { role: "ai" }>; nav: Na
   return (
     <div className="col msg-in" style={{ gap: 10 }}>
       {head}
-      <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{d.variants.length > 1 ? t("Here are three takes.") : t("Here's your design.")} {t(v.description)}</p>
+      <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{v.own ? t("Here's your picture on the garment.") : d.variants.length > 1 ? t("Here are three takes.") : t("Here's your design.")} {t(v.description)}</p>
       <div className="chips">
         <span className="pill" style={{ cursor: "default" }}>{t(d.brief.palette)}</span>
         <span className="pill" style={{ cursor: "default" }}><Icon name="spark" size={15} stroke={2} />{t(d.brief.motif)}</span>
@@ -985,7 +1024,7 @@ export function Takes({ nav, design }: { nav: Nav; design: Design }) {
         <span className="title">{t("Three takes")}</span>
         <button className="circle" aria-label={t("Generate 3 more")} onClick={() => nav.go({ name: "generating", prompt: design.prompt, product: design.product })}><Icon name="remix" size={20} /></button>
       </div>
-      <p className="bubble">{design.prompt}</p>
+      <UserMsg text={design.prompt} still />
       <div className="chips">
         <span className="pill" style={{ cursor: "default" }}><span style={{ display: "flex", gap: 3 }}>{v.inkColors.concat(v.garmentColor).slice(0, 3).map((c) => <span key={c} style={{ width: 14, height: 14, borderRadius: 999, background: c, border: "1px solid rgba(0,0,0,.08)" }} />)}</span>{t(design.brief.palette)}</span>
         <span className="pill" style={{ cursor: "default" }}><Icon name="spark" size={15} stroke={2} />{t(design.brief.motif)}</span>
@@ -1039,7 +1078,8 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
         <SaveButton design={design} />
       </div>
       <div className="swap" key={v.key} style={{ position: "relative", marginTop: 12, height: 320, borderRadius: 28, background: bgFor(v.garmentColor), display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div className="float" style={{ width: 240, marginTop: -24 }}><Mockup product={design.product} variant={v} side={side} prints={plain ? undefined : prints} /></div>
+        <button aria-label={t("Zoom in")} onClick={() => openZoom({ product: design.product, variant: v, side, prints: plain ? undefined : prints })} style={{ width: 240, marginTop: -24, padding: 0, border: "none", background: "none", cursor: "zoom-in" }}><div className="float"><Mockup product={design.product} variant={v} side={side} prints={plain ? undefined : prints} /></div></button>
+        <button className="circle" aria-label={t("Zoom in")} onClick={() => openZoom({ product: design.product, variant: v, side, prints: plain ? undefined : prints })} style={{ position: "absolute", top: 10, right: 10, width: 40, height: 40 }}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4M8 11h6M11 8v6" /></svg></button>
         <span className="glasschip" style={{ position: "absolute", top: 14, left: 14 }}>{plain ? t(v.name) : t("Version {k} · {name}", { k: v.key, name: t(v.name) })}</span>
         <div className="glasschip row" style={{ position: "absolute", bottom: 14, left: "50%", transform: "translateX(-50%)", padding: 4, gap: 0 }}>
           {(["front", "back"] as const).map((x) => (
@@ -1436,7 +1476,7 @@ export function Detail({ nav, design }: { nav: Nav; design: Design }) {
         <SaveButton design={design} />
       </div>
       <div className="grow col" style={{ alignItems: "center", justifyContent: "center", padding: "calc(var(--top) + 72px) 24px 12px", gap: 14 }}>
-        <div className="float" key={v.key} style={{ width: "min(78vw, 320px)" }}><div className="swap"><Mockup product={design.product} variant={v} /></div></div>
+        <button aria-label={t("Zoom in")} onClick={() => openZoom({ product: design.product, variant: v })} className="float" key={v.key} style={{ width: "min(78vw, 320px)", padding: 0, border: "none", background: "none", cursor: "zoom-in" }}><div className="swap"><Mockup product={design.product} variant={v} /></div></button>
         <p className="small" style={{ margin: 0, maxWidth: 320, textAlign: "center", lineHeight: 1.45, color: "var(--text2)" }}>{t(v.description)}</p>
         {design.variants.length > 1 && (
           <div className="row" style={{ gap: 10 }}>
@@ -1464,13 +1504,13 @@ export function View3D({ nav, design, variant }: { nav: Nav; design: Design; var
   const angle = useRef(0);
   const spinner = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
-  const model = useRef<{ setAngle(d: number): void } | null>(null);
+  const model = useRef<{ setAngle(d: number): void; setZoom(z: number): void } | null>(null);
   // "3d": the real model is showing; "flat": WebGL failed, so the two photos flip instead
   const [mode, setMode] = useState<"loading" | "3d" | "flat">("loading");
   const turn = (a: number) => {
     angle.current = a;
     model.current?.setAngle(a);
-    if (spinner.current) spinner.current.style.transform = `rotateY(${a}deg)`;
+    if (spinner.current) spinner.current.style.transform = `scale(${zoom.current}) rotateY(${a}deg)`;
   };
   useEffect(() => {
     let gone = false;
@@ -1482,6 +1522,7 @@ export function View3D({ nav, design, variant }: { nav: Nav; design: Design; var
         model.current = m;
         dispose = m.dispose;
         m.setAngle(angle.current);
+        m.setZoom(zoom.current);
         setMode("3d");
       })
       .catch((e) => (console.warn("3D view", e), !gone && setMode("flat")));
@@ -1493,6 +1534,18 @@ export function View3D({ nav, design, variant }: { nav: Nav; design: Design; var
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [design.id, v.key]);
   const dragFrom = useRef<{ x: number; a: number } | null>(null);
+  const fingers = useRef(new Map<number, string>());
+  const pinchFrom = useRef<{ d: number; z: number } | null>(null);
+  const zoom = useRef(1);
+  const spread = () => {
+    const [a, b] = [...fingers.current.values()].map((p) => p.split(",").map(Number));
+    return Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
+  };
+  const setZoom3d = (z: number) => {
+    zoom.current = Math.min(3, Math.max(1, z));
+    model.current?.setZoom(zoom.current);
+    if (spinner.current) spinner.current.style.transform = `scale(${zoom.current}) rotateY(${angle.current}deg)`;
+  };
   useEffect(() => {
     if (!auto) return;
     let raf = 0;
@@ -1515,14 +1568,32 @@ export function View3D({ nav, design, variant }: { nav: Nav; design: Design; var
       </div>
       <div
         className="grow col"
-        style={{ alignItems: "center", justifyContent: "center", touchAction: "pan-y", cursor: "grab" }}
+        style={{ alignItems: "center", justifyContent: "center", touchAction: "none", cursor: "grab" }}
+        // one finger turns it; two fingers pinch to zoom in on the print
         onPointerDown={(e) => {
           setAuto(false);
-          dragFrom.current = { x: e.clientX, a: angle.current };
-          (e.target as Element).setPointerCapture?.(e.pointerId);
+          try {
+            (e.currentTarget as Element).setPointerCapture(e.pointerId);
+          } catch {
+            /* not a live pointer */
+          }
+          fingers.current.set(e.pointerId, e.clientX + "," + e.clientY);
+          dragFrom.current = fingers.current.size === 1 ? { x: e.clientX, a: angle.current } : null;
+          pinchFrom.current = fingers.current.size === 2 ? { d: spread(), z: zoom.current } : null;
         }}
-        onPointerMove={(e) => dragFrom.current && turn(dragFrom.current.a + (e.clientX - dragFrom.current.x) * 0.8)}
-        onPointerUp={() => (dragFrom.current = null)}
+        onPointerMove={(e) => {
+          if (!fingers.current.has(e.pointerId)) return;
+          fingers.current.set(e.pointerId, e.clientX + "," + e.clientY);
+          if (pinchFrom.current) setZoom3d((pinchFrom.current.z * spread()) / pinchFrom.current.d);
+          else if (dragFrom.current) turn(dragFrom.current.a + ((e.clientX - dragFrom.current.x) * 0.8) / zoom.current);
+        }}
+        onPointerUp={(e) => {
+          fingers.current.delete(e.pointerId);
+          pinchFrom.current = null;
+          dragFrom.current = null;
+        }}
+        onPointerCancel={(e) => (fingers.current.delete(e.pointerId), (pinchFrom.current = null), (dragFrom.current = null))}
+        onWheel={(e) => setZoom3d(zoom.current * Math.exp(-e.deltaY / 300))}
       >
         <div style={{ position: "relative", width: "min(92vw, 380px)", height: "min(92vw, 380px)" }}>
           <div ref={stage} aria-hidden={mode !== "3d"} style={{ position: "absolute", inset: 0, opacity: mode === "3d" ? 1 : 0, transition: "opacity .4s ease" }} />
@@ -1537,7 +1608,7 @@ export function View3D({ nav, design, variant }: { nav: Nav; design: Design; var
           )}
         </div>
         <span aria-hidden="true" style={{ marginTop: 26, width: 180, height: 22, borderRadius: "50%", background: "radial-gradient(closest-side, rgba(14,15,16,.22), rgba(14,15,16,0))" }} />
-        <span className="small row" style={{ gap: 8, marginTop: 18, color: "var(--text2)" }}><Icon name="remix" size={16} stroke={2} />{t("Drag to turn it around")}</span>
+        <span className="small row" style={{ gap: 8, marginTop: 18, color: "var(--text2)" }}><Icon name="remix" size={16} stroke={2} />{t("Drag to turn it around")} · {zt("Pinch to zoom in")}</span>
       </div>
       <div className="col" style={{ gap: 12 }}>
         <div className="glasschip row" style={{ alignSelf: "center", padding: 4, gap: 4 }}>
@@ -1553,6 +1624,45 @@ export function View3D({ nav, design, variant }: { nav: Nav; design: Design; var
           <button className="btn" style={{ height: 52 }} onClick={() => nav.go({ name: "make", design, variant: v.key })}>{t("Order this")}</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+// The person's own message in the chat, with a Copy button under it (like ChatGPT).
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // Older Telegram webviews: fall back to a hidden textarea.
+    const a = document.createElement("textarea");
+    a.value = text;
+    a.setAttribute("readonly", "");
+    a.style.cssText = "position:fixed;opacity:0;top:0";
+    document.body.appendChild(a);
+    a.select();
+    document.execCommand("copy");
+    a.remove();
+  }
+}
+
+function UserMsg({ text, still }: { text: string; still?: boolean }) {
+  const [done, setDone] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const copy = async () => {
+    await copyText(text);
+    haptic("success");
+    setDone(true);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setDone(false), 1600);
+  };
+  return (
+    <div className={"col user-msg" + (still ? "" : " msg-in")}>
+      <p className="bubble">{text}</p>
+      <button className="msg-act" aria-label={t("Copy prompt")} onClick={copy}>
+        <Icon name={done ? "check" : "copy"} size={15} stroke={2} />
+        <span>{t(done ? "Copied" : "Copy")}</span>
+      </button>
     </div>
   );
 }
