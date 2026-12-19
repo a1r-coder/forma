@@ -28,7 +28,7 @@ interface WebApp {
   requestContact?(cb: (shared: boolean, res?: { responseUnsafe?: { contact?: { phone_number?: string } } }) => void): void;
   BackButton?: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
   HapticFeedback?: { impactOccurred(s: "light" | "medium" | "soft"): void; notificationOccurred(s: "success" | "error"): void };
-  initDataUnsafe?: { start_param?: string; user?: { first_name?: string; language_code?: string } };
+  initDataUnsafe?: { start_param?: string; user?: { first_name?: string; last_name?: string; username?: string; photo_url?: string; language_code?: string } };
 }
 declare global {
   interface Window {

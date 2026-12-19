@@ -233,3 +233,23 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .tile .glasschip { backdrop-filter: none; -webkit-backdrop-filter: none; background: color-mix(in srgb, var(--bg) 88%, transparent); }
 /* Cards in a list paint only while near the screen. */
 .tile { content-visibility: auto; contain-intrinsic-size: auto 220px; }
+
+/* ---- first-run onboarding ---- */
+.onboard { position: fixed; inset: 0; z-index: 90; background: var(--bg); display: flex; flex-direction: column; padding: calc(var(--top) + 24px) 24px calc(var(--bottom) + 16px); transition: opacity .3s ease, transform .3s var(--ease); }
+.onboard.out { opacity: 0; transform: scale(1.03); pointer-events: none; }
+.onboard-dots { display: flex; gap: 6px; justify-content: center; }
+.onboard-dots span { width: 6px; height: 6px; border-radius: 3px; background: var(--line); transition: width .3s var(--ease), background .3s; }
+.onboard-dots span.on { width: 22px; background: var(--ink); }
+.onboard-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; animation: fade-in .35s ease both; width: 100%; max-width: 420px; margin: 0 auto; }
+.onboard-title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; margin: 22px 0 12px; }
+.onboard-list { width: 100%; display: flex; flex-direction: column; gap: 10px; margin: 14px 0 0; }
+.onboard-opt { height: 60px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 17px; font-weight: 500; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; cursor: pointer; transition: border-color .2s, box-shadow .2s; }
+.onboard-opt.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink) inset; }
+.onboard-radio { width: 22px; height: 22px; border-radius: 11px; border: 2px solid var(--line); box-sizing: border-box; transition: border .2s; }
+.onboard-opt.on .onboard-radio { border: 7px solid var(--ink); }
+.onboard-cta { width: 100%; margin-top: auto; }
+.onboard-body > .onboard-cta { margin-top: 28px; }
+.onboard-avatar { position: relative; width: 96px; height: 96px; }
+.onboard-avatar img, .onboard-avatar > span { width: 96px; height: 96px; border-radius: 48px; object-fit: cover; display: flex; align-items: center; justify-content: center; background: var(--soft); font-size: 38px; font-weight: 600; }
+.onboard-tg { position: absolute; right: -2px; bottom: -2px; width: 32px; height: 32px; border-radius: 16px; box-shadow: 0 0 0 3px var(--bg); }
+.onboard-acct { width: 100%; box-sizing: border-box; text-align: left; padding: 16px 18px; }

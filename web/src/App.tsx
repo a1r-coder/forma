@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { tg, haptic } from "./tg";
 import { Toaster } from "./overlay";
+import { Onboarding, needsOnboarding } from "./onboarding";
 import { Placer } from "./placer";
 import { Delivery, Review } from "./flow";
 import { t } from "./i18n";
@@ -67,6 +68,7 @@ export default function App() {
     if (tg || import.meta.env.DEV) api.hello().catch(() => undefined);
   }, []);
 
+  const [onboard, setOnboard] = useState(needsOnboarding);
   const [splash, setSplash] = useState<"on" | "out" | "off">("on");
   useEffect(() => {
     const a = setTimeout(() => setSplash("out"), 1400);
@@ -263,6 +265,7 @@ export default function App() {
         );
       })}
       <Toaster />
+      {onboard && <Onboarding onDone={() => setOnboard(false)} />}
       {splash !== "off" && (
         <div className={`splash ${splash === "out" ? "out" : ""}`} role="status" aria-label={t("Opening Forma")}>
           <div className="word" aria-hidden="true">

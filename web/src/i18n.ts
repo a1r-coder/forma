@@ -69,6 +69,12 @@ const D: Record<string, Entry> = {
   "Refreshing": ["Обновляем", "Yangilanmoqda"],
   "Loading designs": ["Загружаем дизайны", "Dizaynlar yuklanmoqda"],
   "Opening Forma": ["Открываем Forma", "Forma ochilmoqda"],
+  // first-run onboarding
+  "Hi, {name}": ["Привет, {name}", "Salom, {name}"],
+  "You're signed in with Telegram. Your designs and orders are saved to this account.": ["Вы вошли через Telegram. Ваши дизайны и заказы сохраняются в этом аккаунте.", "Siz Telegram orqali kirdingiz. Dizaynlar va buyurtmalaringiz shu akkauntda saqlanadi."],
+  "Telegram account": ["Аккаунт Telegram", "Telegram akkaunti"],
+  "Continue with Telegram": ["Продолжить с Telegram", "Telegram bilan davom etish"],
+  "Change language": ["Сменить язык", "Tilni o'zgartirish"],
   "Close": ["Закрыть", "Yopish"],
   "Back": ["Назад", "Orqaga"],
   "Cancel": ["Отмена", "Bekor qilish"],
