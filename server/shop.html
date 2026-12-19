@@ -112,7 +112,7 @@
       loginBtn: "Log in with Telegram", waiting: "Waiting for you to press Start in Telegram…", refresh: "Refresh", logout: "Log out", todo: "To do", done: "Delivered",
       denied: "This Telegram account can't open the shop page.", expired: "The login link expired. Press the button again.", noBot: "The Telegram bot isn't running right now.",
       sent: "New", printing: "Printing", delivering: "Out for delivery", delivered: "Delivered", paid: "Paid",
-      markPrinting: "Mark printing", markDelivering: "Mark out for delivery", markDelivered: "Mark delivered", file: "Download print file",
+      markPrinting: "Mark printing", markDelivering: "Mark out for delivery", markDelivered: "Mark delivered", file: "Download print file", placement: "Where it goes",
       customer: "Customer", phone: "Phone", address: "Address", item: "Item", colour: "Blank", print: "Print", amount: "Amount", pc: "pc",
       tee: "T-shirt", hoodie: "Hoodie", chest: "chest", sleeves: "both sleeves", hem: "hem band", noPrint: "No print (plain blank)",
       emptyTodo: "No orders to make right now.", emptyDone: "No delivered orders yet.", copy: "Copy", copied: "Copied", som: "so'm", loadErr: "Couldn't load the orders.",
@@ -122,7 +122,7 @@
       loginBtn: "Войти через Telegram", waiting: "Ждём, когда вы нажмёте «Старт» в Telegram…", refresh: "Обновить", logout: "Выйти", todo: "В работе", done: "Доставлены",
       denied: "У этого аккаунта Telegram нет доступа к странице типографии.", expired: "Ссылка для входа устарела. Нажмите кнопку ещё раз.", noBot: "Бот Telegram сейчас не работает.",
       sent: "Новый", printing: "Печатается", delivering: "В пути", delivered: "Доставлен", paid: "Оплачен",
-      markPrinting: "Начали печать", markDelivering: "Передали в доставку", markDelivered: "Доставлен", file: "Скачать файл для печати",
+      markPrinting: "Начали печать", markDelivering: "Передали в доставку", markDelivered: "Доставлен", file: "Скачать файл для печати", placement: "Где печатать",
       customer: "Клиент", phone: "Телефон", address: "Адрес", item: "Изделие", colour: "Цвет", print: "Печать", amount: "Сумма", pc: "шт",
       tee: "Футболка", hoodie: "Худи", chest: "грудь", sleeves: "оба рукава", hem: "полоса по низу", noPrint: "Без принта",
       emptyTodo: "Сейчас нет заказов в работе.", emptyDone: "Доставленных заказов пока нет.", copy: "Копировать", copied: "Скопировано", som: "сум", loadErr: "Не удалось загрузить заказы.",
@@ -132,7 +132,7 @@
       loginBtn: "Telegram orqali kirish", waiting: "Telegramda «Start»ni bosishingizni kutyapmiz…", refresh: "Yangilash", logout: "Chiqish", todo: "Ishda", done: "Yetkazilgan",
       denied: "Bu Telegram akkauntida bosmaxona sahifasiga kirish huquqi yo'q.", expired: "Kirish havolasi eskirdi. Tugmani yana bosing.", noBot: "Telegram boti hozir ishlamayapti.",
       sent: "Yangi", printing: "Bosilmoqda", delivering: "Yo'lda", delivered: "Yetkazildi", paid: "To'langan",
-      markPrinting: "Bosishni boshladik", markDelivering: "Yetkazishga berdik", markDelivered: "Yetkazildi", file: "Bosma faylini yuklab olish",
+      markPrinting: "Bosishni boshladik", markDelivering: "Yetkazishga berdik", markDelivered: "Yetkazildi", file: "Bosma faylini yuklab olish", placement: "Qayerga bosiladi",
       customer: "Mijoz", phone: "Telefon", address: "Manzil", item: "Mahsulot", colour: "Rang", print: "Bosma", amount: "Summa", pc: "dona",
       tee: "Futbolka", hoodie: "Xudi", chest: "ko'krak", sleeves: "ikkala yeng", hem: "etak bo'ylab", noPrint: "Bosmasiz",
       emptyTodo: "Hozir ishdagi buyurtmalar yo'q.", emptyDone: "Yetkazilgan buyurtmalar hali yo'q.", copy: "Nusxa olish", copied: "Nusxa olindi", som: "so'm", loadErr: "Buyurtmalarni yuklab bo'lmadi.",
@@ -184,7 +184,7 @@
       ? `<span class="blank" style="background:${esc(d.garmentColor)}"><img alt="" src="${d.image ? esc(d.image) : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(d.svg)}`}"></span>`
       : `<span class="blank" style="background:${esc(d ? d.garmentColor : "#ccc")}"></span>`;
     const ink = (s) => String(s).replace("full colour", lang === "ru" ? "полноцветная печать" : lang === "uz" ? "to'liq rangli" : "full colour").replace(/(\d+) colours?/, (m, n) => (lang === "ru" ? `${n} ${n === "1" ? "цвет" : "цвета"}` : lang === "uz" ? `${n} rang` : m));
-    const print = !d ? "—" : !d.svg && !d.image ? t("noPrint") : `${esc(ink(d.print))}, ${t(d.placement)}`;
+    const print = !d ? "—" : !d.svg && !d.image ? t("noPrint") : d.prints && d.prints.length ? `${esc(ink(d.print))}<ul style="margin:6px 0 0; padding-left:18px">${d.prints.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : `${esc(ink(d.print))}, ${t(d.placement)}`;
     return `<article class="card order" aria-label="${esc(o.id)}">
       <div class="top">
         <div class="art" style="background: var(--soft)">${art}</div>
@@ -202,6 +202,7 @@
         <dt>${t("address")}</dt><dd>${esc(o.address) || "—"} ${o.address ? `<button class="btn light copy" data-copy="${esc(o.address)}" style="min-height:30px; padding:0 10px; font-size:12px; margin-left:4px">${t("copy")}</button>` : ""}</dd>
       </dl>
       <div class="actions">
+        ${d && (d.svg || d.image) ? `<a class="btn light" href="orders/${encodeURIComponent(o.id)}/placement.jpg" target="_blank" rel="noopener">${t("placement")}</a>` : ""}
         ${d && (d.svg || d.image) ? `<a class="btn light" href="orders/${encodeURIComponent(o.id)}/file" download>${t("file")}</a>` : ""}
         ${o.next ? `<button class="btn advance" data-id="${esc(o.id)}" data-next="${o.next}">${t(MARK[o.next])}</button>` : ""}
       </div>

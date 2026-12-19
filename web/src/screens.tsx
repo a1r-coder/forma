@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { api, fmt, ApiError, type OrderWithDesign } from "./api";
 import { tg, haptic, shareLink } from "./tg";
 import { Icon, Badge, Mockup, bgFor, blankName, placementLabel } from "./ui";
+import { usePrints, printsSummary, tp } from "./placer";
 import { SIZES, STATUS_STEPS, type Allowance, type Design, type Placement, type Product, type Size, type Variant } from "../../shared/types";
 import { Sheet, toast } from "./overlay";
 import { t, lang, setLang, LANGS, WHIMSY, productWord, productLabel } from "./i18n";
@@ -18,6 +19,7 @@ export type Route =
   | { name: "detail"; design: Design }
   | { name: "search" }
   | { name: "view3d"; design: Design; variant: Variant["key"] }
+  | { name: "place"; design: Design; variant: Variant["key"] }
   | { name: "plan" };
 
 export interface Prefs {
@@ -903,6 +905,7 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
   const v = design.variants.find((x) => x.key === vk) ?? design.variants[0];
   const plain = design.brief.print === "No print";
   const [side, setSide] = useState<"front" | "back">("front");
+  const prints = usePrints(design, v);
   const me = useLoad("me", api.me);
   const price = me.data?.prices[design.product];
   const [size, setSize] = useState<Size>("M");
@@ -945,7 +948,7 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
     localStorage.setItem("forma.address", address.trim());
     setBusy(true);
     try {
-      const { order, invoiceLink } = await api.createOrder({ designId: design.id, variant: v.key, size, qty, phone: phone.trim(), address: address.trim() });
+      const { order, invoiceLink } = await api.createOrder({ designId: design.id, variant: v.key, size, qty, phone: phone.trim(), address: address.trim(), prints: plain ? [] : prints });
       if (invoiceLink && tg?.openInvoice) {
         openInvoice(invoiceLink, order.id, order.amount);
       } else {
@@ -973,7 +976,7 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
         <button className="circle" aria-label={t("Share design")} onClick={() => shareLink(t("I designed this on Forma"))}><Icon name="share" size={20} /></button>
       </div>
       <div className="swap" key={v.key} style={{ position: "relative", marginTop: 12, height: 320, borderRadius: 28, background: bgFor(v.garmentColor), display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div className="float" style={{ width: 240, marginTop: -24 }}><Mockup product={design.product} variant={v} side={side} /></div>
+        <div className="float" style={{ width: 240, marginTop: -24 }}><Mockup product={design.product} variant={v} side={side} prints={plain ? undefined : prints} /></div>
         <span className="glasschip" style={{ position: "absolute", top: 14, left: 14 }}>{plain ? t(v.name) : t("Version {k} · {name}", { k: v.key, name: t(v.name) })}</span>
         <div className="glasschip row" style={{ position: "absolute", bottom: 14, left: "50%", transform: "translateX(-50%)", padding: 4, gap: 0 }}>
           {(["front", "back"] as const).map((x) => (
@@ -1003,6 +1006,15 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
             </div>
           </div>
         )}
+        {!plain && (
+          <button className="card row between" onClick={() => (haptic(), nav.go({ name: "place", design, variant: v.key }))} style={{ textAlign: "left", cursor: "pointer", border: "1px solid var(--line)", gap: 12 }}>
+            <div className="col" style={{ gap: 4, minWidth: 0 }}>
+              <span style={{ fontSize: 15, fontWeight: 600 }}>{tp("Where it's printed")}</span>
+              <span className="small muted">{printsSummary(design, v, prints) || tp("Add at least one spot")}</span>
+            </div>
+            <span className="row" style={{ gap: 4, flex: "none", fontWeight: 600, fontSize: 14 }}>{tp("Edit placement")}<Icon name="chev" size={16} stroke={2} /></span>
+          </button>
+        )}
         <div className="col" style={{ gap: 8 }}>
           <span className="label">{t("Size")}</span>
           <div className="row" style={{ gap: 6 }}>
@@ -1030,7 +1042,7 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
           <span className="small muted">{t("Sent to the print shop the moment you pay")}</span>
           <dl style={{ margin: "6px 0 0", display: "grid", gridTemplateColumns: "auto 1fr", gap: "6px 12px", fontSize: 13 }}>
             <dt className="muted">{t("Blank")}</dt><dd style={{ margin: 0 }}>{productLabel(design.product)}, <span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 999, background: v.garmentColor, border: "1px solid rgba(128,128,128,.45)" }} /> {t(blankName(v.garmentColor))}</dd>
-            <dt className="muted">{t("Print")}</dt><dd style={{ margin: 0 }}>{plain ? t("None") : `${t(design.brief.print)}, ${t(placementLabel(v.placement))}`}</dd>
+            <dt className="muted">{t("Print")}</dt><dd style={{ margin: 0 }}>{plain ? t("None") : `${t(design.brief.print)}, ${printsSummary(design, v, prints)}`}</dd>
             {!plain && <><dt className="muted">{t("File")}</dt><dd style={{ margin: 0 }}>{t("Vector SVG")}</dd></>}
           </dl>
         </div>
@@ -1039,7 +1051,7 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
       <div className="bottom">
         <div className="col" style={{ gap: 8 }}>
           <div className="row between small muted"><span>{t("Click or Payme in Telegram")}</span><span>{t("Delivery tomorrow")}</span></div>
-          <button className="btn" style={{ width: "100%" }} disabled={busy || !price} onClick={pay}>{busy ? t("Opening payment…") : t("Pay {amount} so'm", { amount: price ? fmt(price * qty) : "" })}</button>
+          <button className="btn" style={{ width: "100%" }} disabled={busy || !price || (!plain && !prints.length && v.placement !== "sleeves" && v.placement !== "hem")} onClick={pay}>{busy ? t("Opening payment…") : t("Pay {amount} so'm", { amount: price ? fmt(price * qty) : "" })}</button>
         </div>
       </div>
       {waiting && (

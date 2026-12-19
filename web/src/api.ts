@@ -1,6 +1,6 @@
 import { tg } from "./tg";
 import { t, lang } from "./i18n";
-import type { Allowance, Design, Order, PlanInfo, PlanPurchase } from "../../shared/types";
+import type { Allowance, Design, Order, PlanInfo, PlanPurchase, PrintSpot } from "../../shared/types";
 
 export type OrderWithDesign = Order & { design: Design | null };
 
@@ -35,7 +35,7 @@ export const api = {
   design: (id: string) => call<Design>(`/designs/${id}`),
   createDesign: (prompt: string, product: "tee" | "hoodie", prefs?: { color?: string; placement?: string }) =>
     call<Design>("/designs", { method: "POST", body: JSON.stringify({ prompt, product, ...prefs }) }),
-  createOrder: (b: { designId: string; variant: string; size: string; qty: number; phone: string; address: string }) =>
+  createOrder: (b: { designId: string; variant: string; size: string; qty: number; phone: string; address: string; prints?: PrintSpot[] }) =>
     call<{ order: Order; invoiceLink: string | null }>("/orders", { method: "POST", body: JSON.stringify(b) }),
   demoPay: (id: string) => call<Order>(`/orders/${id}/demo-pay`, { method: "POST" }),
   orders: () => call<OrderWithDesign[]>("/orders"),

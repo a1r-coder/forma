@@ -1,3 +1,4 @@
+import { placementPicture, printLines } from "./placement.ts";
 import { Bot, InlineKeyboard, InputFile } from "grammy";
 import { config } from "./config.ts";
 import { store } from "./store.ts";
@@ -118,11 +119,15 @@ export async function sendToShop(o: Order) {
     `New order ${order.id}`,
     `${productName(order)} · ${order.size} · ${order.qty} pc`,
     `Blank colour: ${variant?.garmentColor ?? "?"} · ${design?.brief.print === "No print" ? "No print (plain blank)" : "Print: DTF"}`,
+    ...(variant && design?.brief.print !== "No print" ? printLines(order, variant).map((l) => `• ${l}`) : []),
     `Delivery details are on the shop page.`,
   ].join("\n");
   const kb = shopKeyboard(order.id, "printing");
   try {
-    if (variant && design?.brief.print !== "No print") {
+    if (variant && design && design.brief.print !== "No print") {
+      // where each print goes, as a picture, before the file itself
+      const pic = await placementPicture(order, design, variant);
+      if (pic) await bot.api.sendPhoto(config.shopChatId, new InputFile(pic, `${order.id}-placement.jpg`), { caption: `${order.id} · placement` });
       const painted = variant.image ? artFile(variant.image) : null;
       const file = painted
         ? new InputFile(painted, `${order.id}-${variant.key}${painted.slice(painted.lastIndexOf("."))}`)

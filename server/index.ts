@@ -13,6 +13,7 @@ import { shopRouter } from "./shop.ts";
 import { ART_DIR, checkPainting } from "./paint.ts";
 import { setupBot, sendToShop, createInvoiceLink, createPlanInvoiceLink, planActivated, botUsername, stopBot } from "./bot.ts";
 import { BASICS, READY, PAINTED, catalogDesign } from "./catalog.ts";
+import { clampPrint } from "../shared/spots.ts";
 import { SIZES, type Design, type Order } from "../shared/types.ts";
 
 const app = express();
@@ -115,6 +116,12 @@ const CreateOrder = z.object({
   qty: z.number().int().min(1).max(50),
   phone: z.string().trim().min(7).max(30),
   address: z.string().trim().min(5).max(200),
+  // where the person placed the design; each spot at most once
+  prints: z
+    .array(z.object({ spot: z.enum(["chest", "pocket", "back", "neck", "sleeveL", "sleeveR"]), x: z.number().finite(), y: z.number().finite(), w: z.number().finite() }))
+    .max(6)
+    .refine((a) => new Set(a.map((p) => p.spot)).size === a.length)
+    .optional(),
 });
 api.post("/orders", async (req, res) => {
   const body = CreateOrder.safeParse(req.body);
@@ -133,6 +140,7 @@ api.post("/orders", async (req, res) => {
     status: "awaiting_payment",
     phone: body.data.phone,
     address: body.data.address,
+    ...(body.data.prints && d.brief.print !== "No print" ? { prints: body.data.prints.map((p) => clampPrint(d.product, p)) } : {}),
     history: [{ status: "awaiting_payment", at: Date.now() }],
     createdAt: Date.now(),
   };
