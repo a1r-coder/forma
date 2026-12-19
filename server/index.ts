@@ -206,8 +206,10 @@ app.use("/admin", adminRouter);
 app.use("/shop", shopRouter);
 
 // Landing page for people who open the link outside Telegram.
-const landing = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "landing.html"), "utf8");
-app.get("/welcome", (_req, res) => res.type("html").send(landing));
+// (read once in production; on every request while developing, so edits show up)
+const landingFile = path.join(path.dirname(fileURLToPath(import.meta.url)), "landing.html");
+const landing = fs.readFileSync(landingFile, "utf8");
+app.get("/welcome", (_req, res) => res.type("html").send(config.isProd ? landing : fs.readFileSync(landingFile, "utf8")));
 
 function publicDesign(d: Design) {
   return { ...d, userId: 0 };
