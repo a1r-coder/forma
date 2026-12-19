@@ -3,6 +3,7 @@
 // front and back photos, recoloured and printed like the flat mockups, are its
 // textures. Loaded only when someone opens the 3D view (three.js is large).
 import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Product, Variant } from "../../shared/types";
 import { PHOTO, PRINT_TILE, blankBase, svgUrl, printBox, paintBlend } from "./ui";
 
@@ -28,7 +29,29 @@ function canvas(w = SIZE, h = SIZE) {
 }
 
 // One side of the garment as a texture: blank colour, print, then the photo's shading.
-async function paint(product: Product, v: Variant, side: "front" | "back", photo: HTMLImageElement, shape: HTMLImageElement) {
+// The photo's shading faded out near its outline. On the real 3D shape the outline
+// stretches across the side seams, where its dark edge would show as a stripe.
+const softCache = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+function softEdged(photo: HTMLImageElement) {
+  const hit = softCache.get(photo);
+  if (hit) return hit;
+  const [c, x] = canvas();
+  x.drawImage(photo, 0, 0, SIZE, SIZE);
+  const [bc, bx] = canvas();
+  bx.filter = "blur(10px)";
+  bx.drawImage(photo, 0, 0, SIZE, SIZE);
+  const img = x.getImageData(0, 0, SIZE, SIZE), soft = bx.getImageData(0, 0, SIZE, SIZE).data;
+  for (let i = 3; i < img.data.length; i += 4) {
+    const a = soft[i] / 255; // drops below 1 within ~20 px of the outline
+    img.data[i] = Math.round(img.data[i] * Math.max(0, Math.min(1, (a - 0.8) / 0.2)));
+  }
+  x.putImageData(img, 0, 0);
+  softCache.set(photo, c);
+  return c;
+}
+
+// solid: keep the whole square (the real 3D shape has its own edge), else cut to the outline
+async function paint(product: Product, v: Variant, side: "front" | "back", photo: HTMLImageElement, shape: HTMLImageElement, solid = false) {
   const g = PHOTO[product];
   const { base, dark } = blankBase(v.garmentColor);
   const [c, x] = canvas();
@@ -55,10 +78,17 @@ async function paint(product: Product, v: Variant, side: "front" | "back", photo
     }
   }
   x.globalCompositeOperation = "multiply";
-  x.drawImage(photo, 0, 0, SIZE, SIZE);
-  if (dark) x.drawImage(photo, 0, 0, SIZE, SIZE); // deeper folds on dark blanks
+  const shade = solid ? softEdged(photo) : photo;
+  x.drawImage(shade, 0, 0, SIZE, SIZE);
+  if (dark) x.drawImage(shade, 0, 0, SIZE, SIZE); // deeper folds on dark blanks
   // Cut to the garment: the photo's own outline, plus the 3D shape's outline so
   // nothing on the model is left without colour.
+  if (solid) {
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  }
   const [mc, mx] = canvas();
   mx.drawImage(photo, 0, 0, SIZE, SIZE);
   mx.drawImage(shape, 0, 0, SIZE, SIZE);
@@ -158,6 +188,75 @@ function surface(alpha: Float32Array, h: Float32Array, depth: number, front: boo
   return geo;
 }
 
+// The real garment shapes (made with Higgsfield from the same photos), and where
+// each garment sits in its photo, in photo pixels: the shape is fitted to that box
+// so the recoloured photo lands on it exactly.
+const MODEL: Record<Product, { url: string; box: [number, number, number, number] }> = {
+  tee: { url: "/garments/tee.glb", box: [76, 51, 947, 977] },
+  hoodie: { url: "/garments/hoodie.glb", box: [113, 24, 906, 994] },
+};
+
+// Loads the shape and splits it into the side facing the front photo and the side
+// facing the back photo, each with its picture projected straight on.
+async function modelShape(product: Product) {
+  const gltf = await new GLTFLoader().loadAsync(MODEL[product].url);
+  const parts: THREE.BufferGeometry[] = [];
+  gltf.scene.updateMatrixWorld(true);
+  gltf.scene.traverse((o) => {
+    if (o instanceof THREE.Mesh) {
+      const geo = (o.geometry as THREE.BufferGeometry).clone().applyMatrix4(o.matrixWorld);
+      parts.push(geo.index ? geo.toNonIndexed() : geo);
+    }
+  });
+  if (!parts.length) throw new Error("empty model");
+  // (no spread: a model has ~120 000 numbers, too many for function arguments)
+  const total = parts.reduce((n, p) => n + p.getAttribute("position").array.length, 0);
+  const pos = new Float32Array(total);
+  let at = 0;
+  for (const p of parts) {
+    const arr = p.getAttribute("position").array as Float32Array;
+    pos.set(arr, at);
+    at += arr.length;
+  }
+  // the generated shapes face away from the camera: turn them around (180° about y)
+  for (let i = 0; i < pos.length; i += 3) (pos[i] = -pos[i]), (pos[i + 2] = -pos[i + 2]);
+  // fit the shape's box onto the garment's box in the photo (x right, y up, z towards us)
+  const bb = new THREE.Box3().setFromBufferAttribute(new THREE.BufferAttribute(pos, 3));
+  const [x0, y0, x1, y1] = MODEL[product].box;
+  const wx0 = (x0 / 1024 - 0.5) * 2, wx1 = (x1 / 1024 - 0.5) * 2;
+  const wy1 = (0.5 - y0 / 1024) * 2, wy0 = (0.5 - y1 / 1024) * 2;
+  const sx = (wx1 - wx0) / (bb.max.x - bb.min.x), sy = (wy1 - wy0) / (bb.max.y - bb.min.y);
+  const sz = (sx + sy) / 2, cz = (bb.max.z + bb.min.z) / 2;
+  for (let i = 0; i < pos.length; i += 3) {
+    pos[i] = wx0 + (pos[i] - bb.min.x) * sx;
+    pos[i + 1] = wy0 + (pos[i + 1] - bb.min.y) * sy;
+    pos[i + 2] = (pos[i + 2] - cz) * sz;
+  }
+  const sides = { front: [] as number[], back: [] as number[] };
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let i = 0; i < pos.length; i += 9) {
+    a.fromArray(pos, i); b.fromArray(pos, i + 3); c.fromArray(pos, i + 6);
+    n.subVectors(c, b).cross(new THREE.Vector3().subVectors(a, b));
+    // the generated shapes are wound the other way round: flip each triangle (a, c, b)
+    // so its normal points outwards, then sort it by which way it faces
+    const side = -n.z >= 0 ? sides.front : sides.back;
+    for (const k of [0, 1, 2, 6, 7, 8, 3, 4, 5]) side.push(pos[i + k]);
+  }
+  const make = (p: number[], front: boolean) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+    const uv: number[] = [];
+    for (let i = 0; i < p.length; i += 3) {
+      const u = p[i] / 2 + 0.5, v = p[i + 1] / 2 + 0.5;
+      uv.push(front ? u : 1 - u, v); // the back photo is seen from behind
+    }
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geo.computeVertexNormals();
+    return geo;
+  };
+  return { front: make(sides.front, true), back: make(sides.back, false) };
+}
+
 export interface Garment3D {
   setAngle(deg: number): void;
   dispose(): void;
@@ -184,12 +283,24 @@ export async function mountGarment(el: HTMLElement, product: Product, v: Variant
   bx.drawImage(front, 0, 0, SIZE, SIZE);
   const outlineBack = await load(bc.toDataURL());
 
-  const [ft, bt] = await Promise.all([paint(product, v, "front", front, outline), paint(product, v, "back", back, outlineBack)]);
-  const depth = product === "hoodie" ? 0.26 : 0.22;
-  const mat = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, roughness: 0.92, metalness: 0, alphaTest: 0.5 });
   const garment = new THREE.Group();
-  garment.add(new THREE.Mesh(surface(alpha, h, depth, true), mat(ft)));
-  garment.add(new THREE.Mesh(surface(alpha, h, depth, false), mat(bt)));
+  // The real shape when it loads; otherwise the photo's outline, inflated.
+  const shape = await modelShape(product).catch((e) => (console.warn("3D model", e), null));
+  if (shape) {
+    // no cut-out: the shape's own edge is the garment's edge
+    const [fc] = canvas();
+    const full = await load(fc.toDataURL());
+    const [ft, bt] = await Promise.all([paint(product, v, "front", front, full, true), paint(product, v, "back", back, full, true)]);
+    const mat = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, roughness: 0.92, metalness: 0, side: THREE.DoubleSide });
+    garment.add(new THREE.Mesh(shape.front, mat(ft)));
+    garment.add(new THREE.Mesh(shape.back, mat(bt)));
+  } else {
+    const [ft, bt] = await Promise.all([paint(product, v, "front", front, outline), paint(product, v, "back", back, outlineBack)]);
+    const depth = product === "hoodie" ? 0.26 : 0.22;
+    const mat = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, roughness: 0.92, metalness: 0, alphaTest: 0.5 });
+    garment.add(new THREE.Mesh(surface(alpha, h, depth, true), mat(ft)));
+    garment.add(new THREE.Mesh(surface(alpha, h, depth, false), mat(bt)));
+  }
   garment.rotation.x = 0.06;
 
   const scene = new THREE.Scene();
