@@ -24,6 +24,17 @@ export interface Variant {
 
 export type Placement = "chest" | "sleeves" | "hem";
 
+// A print the person placed themselves: which spot, and where on the 1024 x 1024
+// garment photo (centre and width in px, about 10 px per cm; prints are square).
+export type Side = "front" | "back";
+export type SpotId = "chest" | "pocket" | "back" | "neck" | "sleeveL" | "sleeveR";
+export interface PrintSpot {
+  spot: SpotId;
+  x: number;
+  y: number;
+  w: number;
+}
+
 export interface Design {
   id: string;
   userId: number;
@@ -48,6 +59,7 @@ export interface Order {
   status: OrderStatus;
   address?: string;
   phone?: string;
+  prints?: PrintSpot[]; // where the design goes; missing on older orders (chest, or the design's own placement)
   history: { status: OrderStatus; at: number }[];
   createdAt: number;
 }

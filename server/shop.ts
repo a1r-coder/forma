@@ -7,6 +7,7 @@ import { catalogDesign } from "./catalog.ts";
 import { advanceOrder, SHOP_NEXT } from "./bot.ts";
 import { webLogin, readPage } from "./weblogin.ts";
 import { artFile } from "./paint.ts";
+import { placementPicture, printLines } from "./placement.ts";
 
 export const shopRouter = express.Router();
 const signedIn = webLogin(shopRouter, "shop", readPage("shop.html"));
@@ -32,7 +33,7 @@ shopRouter.get("/orders", signedIn, (_req, res) => {
         createdAt: o.createdAt,
         history: o.history,
         design: v
-          ? { name: v.name, garmentColor: v.garmentColor, placement: v.placement ?? "chest", print: d!.brief.print, svg: d!.brief.print === "No print" ? null : v.svg, image: v.image ?? null }
+          ? { name: v.name, garmentColor: v.garmentColor, placement: v.placement ?? "chest", print: d!.brief.print, svg: d!.brief.print === "No print" ? null : v.svg, image: v.image ?? null, prints: d!.brief.print === "No print" ? [] : printLines(o, v) }
           : null,
       };
     }),
@@ -49,6 +50,17 @@ shopRouter.get("/orders/:id/file", signedIn, (req, res) => {
   if (file) return res.download(file, `${o.id}-${v.key}${file.slice(file.lastIndexOf("."))}`);
   res.setHeader("Content-Disposition", `attachment; filename="${o.id}-${v.key}.svg"`);
   res.type("image/svg+xml").send(v.svg);
+});
+
+// Where each print goes, as a picture: front and back with sizes.
+shopRouter.get("/orders/:id/placement.jpg", signedIn, async (req, res) => {
+  const o = store.getOrder(String(req.params.id));
+  const d = o && designOf(o.designId);
+  const v = d?.variants.find((x) => x.key === o!.variant);
+  if (!o || !d || !v || d.brief.print === "No print") return res.status(404).json({ error: "Order not found" });
+  const pic = await placementPicture(o, d, v);
+  if (!pic) return res.status(500).json({ error: "Couldn't draw the placement" });
+  res.type("jpeg").send(pic);
 });
 
 shopRouter.post("/orders/:id/status", signedIn, async (req, res) => {

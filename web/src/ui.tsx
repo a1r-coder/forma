@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react";
-import type { Product, Variant } from "../../shared/types";
+import type { Product, Variant, PrintSpot } from "../../shared/types";
+import { spotDef } from "../../shared/spots";
 import { t, productLabel } from "./i18n";
 
 const P: Record<string, ReactNode> = {
@@ -144,7 +145,9 @@ export const svgUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encod
 
 // The garment with its artwork: on the chest, repeated down the sleeves, or as
 // a band around the hem. side="back" shows the back of the garment.
-export function Mockup({ product, variant, label, side = "front" }: { product: Product; variant: Variant; label?: string; side?: "front" | "back" }) {
+// prints: where the person placed the design (chest, back, sleeves…). Without it the
+// design sits where it was drawn for: the chest, sleeves or hem.
+export function Mockup({ product, variant, label, side = "front", prints }: { product: Product; variant: Variant; label?: string; side?: "front" | "back"; prints?: PrintSpot[] }) {
   const g = PHOTO[product];
   const id = useId().replace(/:/g, "");
   const place = variant.placement ?? "chest";
@@ -178,12 +181,14 @@ export function Mockup({ product, variant, label, side = "front" }: { product: P
       <g mask={`url(#m${id})`} style={{ isolation: "isolate" }}>
         <rect {...full} fill={base} />
         <g filter={`url(#d${id})`}>
-          {place === "chest" && !back && !variant.image && <image href={art} x={g.print.x} y={g.print.y} width={g.print.w} height={g.print.h} preserveAspectRatio="xMidYMid meet" />}
+          {!prints && place === "chest" && !back && !variant.image && <image href={art} x={g.print.x} y={g.print.y} width={g.print.w} height={g.print.h} preserveAspectRatio="xMidYMid meet" />}
+          {prints && !variant.image && prints.filter((p) => spotDef(product, p.spot).side === side).map((p) => <image key={p.spot} href={art} x={p.x - p.w / 2} y={p.y - p.w / 2} width={p.w} height={p.w} preserveAspectRatio="xMidYMid meet" />)}
           {place === "sleeves" && <rect {...full} fill={`url(#p${id})`} clipPath={`url(#s${id})`} />}
           {place === "hem" && <rect {...full} fill={`url(#p${id})`} clipPath={`url(#h${id})`} />}
         </g>
         {/* painted art blends with the fabric itself, so it sits outside the group above */}
-        {place === "chest" && !back && variant.image && ((b) => <image href={art} x={b.x} y={b.y} width={b.w} height={b.h} preserveAspectRatio="xMidYMid meet" filter={`url(#d${id})`} style={{ mixBlendMode: paintBlend(variant.garmentColor) }} />)(printBox(product, true))}
+        {prints && variant.image && prints.filter((p) => spotDef(product, p.spot).side === side).map((p) => <image key={p.spot} href={art} x={p.x - p.w / 2} y={p.y - p.w / 2} width={p.w} height={p.w} preserveAspectRatio="xMidYMid meet" filter={`url(#d${id})`} style={{ mixBlendMode: paintBlend(variant.garmentColor) }} />)}
+        {!prints && place === "chest" && !back && variant.image && ((b) => <image href={art} x={b.x} y={b.y} width={b.w} height={b.h} preserveAspectRatio="xMidYMid meet" filter={`url(#d${id})`} style={{ mixBlendMode: paintBlend(variant.garmentColor) }} />)(printBox(product, true))}
         <image href={photo} {...full} style={{ mixBlendMode: "multiply" }} filter={dark ? `url(#g${id})` : undefined} />
       </g>
     </svg>

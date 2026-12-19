@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { tg, haptic } from "./tg";
 import { Toaster } from "./overlay";
+import { Placer } from "./placer";
 import { t } from "./i18n";
 import { api } from "./api";
 import { Feed, Create, Generating, Takes, Make, OrderView, Mine, Detail, Search, View3D, Plan, type Route, type Nav } from "./screens";
@@ -290,6 +291,7 @@ function screen(route: Route, nav: Nav) {
     case "detail": return <Detail nav={nav} design={route.design} />;
     case "search": return <Search nav={nav} />;
     case "plan": return <Plan nav={nav} />;
+    case "place": return <Placer nav={nav} design={route.design} variant={route.variant} />;
     case "view3d": return <View3D nav={nav} design={route.design} variant={route.variant} />;
   }
 }
