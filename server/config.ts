@@ -27,6 +27,9 @@ export const config = {
   },
 };
 export const demoPayments = () => !config.providerToken;
+// Forma Plus is sold only with a real payment provider. Until then the button
+// says it opens soon, and nobody can switch it on for free.
+export const planOpen = () => !!config.providerToken;
 // Orders are requests for now: no payment, the team calls the customer to confirm.
 // Set ORDER_PAYMENTS=on to take payment in Telegram again.
 export const orderRequests = () => process.env.ORDER_PAYMENTS !== "on";

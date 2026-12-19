@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 import { z } from "zod";
-import { config, demoPayments, orderRequests } from "./config.ts";
+import { planOpen, config, demoPayments, orderRequests } from "./config.ts";
 import { store } from "./store.ts";
 import { requireUser } from "./auth.ts";
 import { generateDesigns, improvePrompt, DesignError } from "./ai.ts";
@@ -58,7 +58,7 @@ api.get("/search", (req, res) => {
 api.use(requireUser);
 
 api.get("/me", (req, res) => {
-  res.json({ user: req.user, prices: config.prices, plan: config.plan, allowance: store.allowance(req.user!.id), demoPayments: demoPayments() });
+  res.json({ user: req.user, prices: config.prices, plan: { ...config.plan, open: planOpen() }, allowance: store.allowance(req.user!.id), demoPayments: demoPayments() });
 });
 
 // The Mini App calls this once when it opens: the Telegram user is registered
@@ -317,6 +317,7 @@ api.post("/orders/:id/demo-pay", async (req, res) => {
 
 // Forma Plus: paid once with Click or Payme, on for 30 days.
 api.post("/plan", async (req, res) => {
+  if (!planOpen()) return res.status(403).json({ error: "Forma Plus opens soon.", code: "soon" });
   const p = store.addPlanPurchase(req.user!.id);
   let invoiceLink: string | null = null;
   if (!demoPayments()) {
@@ -336,7 +337,8 @@ api.get("/plan/:id", (req, res) => {
 });
 // Used only while no payment provider is set up (hackathon demo).
 api.post("/plan/:id/demo-pay", async (req, res) => {
-  if (!demoPayments()) return res.status(403).json({ error: "Demo payments are off." });
+  // Never: Forma Plus is only switched on by a real payment.
+  if (!demoPayments() || !planOpen()) return res.status(403).json({ error: "Forma Plus opens soon.", code: "soon" });
   const p = store.getPlanPurchase(req.params.id);
   if (!p || p.userId !== req.user!.id) return res.status(404).json({ error: "Not found" });
   if (store.activatePlan(p.id)) void planActivated(p.userId);

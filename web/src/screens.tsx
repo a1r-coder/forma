@@ -1177,6 +1177,7 @@ export function Plan({ nav }: { nav: Nav }) {
   const [error, setError] = useState<string | null>(null);
   const [demo, setDemo] = useState<{ id: string; amount: number } | null>(null);
   const [waiting, setWaiting] = useState<{ id: string; link: string; amount: number } | null>(null);
+  const [soon, setSoon] = useState(false);
 
   const done = async () => {
     await me.refresh().catch(() => undefined);
@@ -1205,6 +1206,8 @@ export function Plan({ nav }: { nav: Nav }) {
   }
   async function buy() {
     setError(null);
+    // Not on sale yet: say so, nothing is switched on.
+    if (plan && plan.open === false) return (haptic(), setSoon(true));
     setBusy(true);
     try {
       const { purchase, invoiceLink } = await api.buyPlan();
@@ -1280,6 +1283,18 @@ export function Plan({ nav }: { nav: Nav }) {
           <button className="btn" onClick={() => openInvoice(waiting.link, waiting.id, waiting.amount)}>{t("Open payment again")}</button>
           <button className="linkbtn" onClick={() => setWaiting(null)}>{t("Cancel")}</button>
         </PaySheet>
+      )}
+      {soon && (
+        <>
+          <button className="scrim" aria-label={t("Close")} onClick={() => setSoon(false)} />
+          <div className="sheet" role="dialog" aria-label={t("Forma Plus opens soon")} style={{ gap: 6 }}>
+            <span aria-hidden="true" style={{ alignSelf: "center", width: 40, height: 5, borderRadius: 999, background: "#e0e0dc", marginBottom: 14 }} />
+            <span className="label">Forma Plus</span>
+            <h2 className="h1" style={{ fontSize: 24, letterSpacing: -0.6 }}>{t("Forma Plus opens soon")}</h2>
+            <p className="muted" style={{ margin: "8px 0 16px", fontSize: 15, lineHeight: 1.45 }}>{t("We're getting payments ready. Check back very soon.")}</p>
+            <button className="btn" onClick={() => setSoon(false)}>{t("Got it")}</button>
+          </div>
+        </>
       )}
       {demo && (
         <PaySheet label={t("Forma Plus · test")} title={t("Test payment")} amount={demo.amount} text={t("Card payments aren't switched on yet. This switches Forma Plus on without charging anything.")} onClose={() => setDemo(null)}>

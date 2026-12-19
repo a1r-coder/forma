@@ -78,6 +78,8 @@ export interface Allowance {
   plan: { until: number; left: number } | null;
 }
 export interface PlanInfo {
+  /** false until a real payment provider is connected: the button then says "soon" */
+  open?: boolean;
   price: number;
   designs: number;
   days: number;
