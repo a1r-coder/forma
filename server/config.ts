@@ -22,7 +22,7 @@ export const config = {
     price: Number(process.env.PRICE_PLAN_UZS ?? 49000),
     designs: 50,
     days: 30,
-    free: 3,
+    free: 10,
     orderBonus: 5,
   },
 };

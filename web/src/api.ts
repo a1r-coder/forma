@@ -48,6 +48,8 @@ export const api = {
     call<{ prompt: string }>("/prompt/improve", { method: "POST", body: JSON.stringify({ prompt, product, style }) }),
   createDesignRun: (prompt: string, product: "tee" | "hoodie", prefs: { color?: string; placement?: string; style?: string; direction?: string } | undefined, runId: string, signal: AbortSignal) =>
     call<Design>("/designs", { method: "POST", body: JSON.stringify({ prompt, product, ...prefs }), headers: { "x-run-id": runId }, signal }),
+  // How a design run ended, after the connection dropped while it was being made.
+  designRun: (runId: string) => call<{ status: "done"; design: Design } | { status: "error"; error: string; code?: string } | { status: "working" | "unknown" }>(`/designs/run/${encodeURIComponent(runId)}`),
   createDesign: (prompt: string, product: "tee" | "hoodie", prefs?: { color?: string; placement?: string }) =>
     call<Design>("/designs", { method: "POST", body: JSON.stringify({ prompt, product, ...prefs }) }),
   // The person's own picture becomes a design (free; no AI is used).

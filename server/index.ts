@@ -90,6 +90,15 @@ const CreateDesign = z.object({
 });
 // Designs being made right now, so Stop can cancel them: "<user id>:<run id>".
 const running = new Map<string, AbortController>();
+// How each recent run ended, so the app can pick up a finished design after its
+// connection dropped (phone locked, Telegram in the background) instead of losing it.
+type RunOutcome = { status: "done"; design: Design } | { status: "error"; error: string; code?: string };
+const results = new Map<string, RunOutcome & { at: number }>();
+const remember = (run: string, r: RunOutcome) => {
+  const now = Date.now();
+  for (const [k, v] of results) if (now - v.at > 30 * 60 * 1000) results.delete(k);
+  results.set(run, { ...r, at: now });
+};
 
 api.post("/designs", async (req, res) => {
   const body = CreateDesign.safeParse(req.body);
@@ -97,12 +106,12 @@ api.post("/designs", async (req, res) => {
   if (!allowGenerate(req.user!.id)) return res.status(429).json({ error: "You've made a lot of designs this hour. Try again a bit later." });
   const from = store.spendDesign(req.user!.id);
   if (!from) return res.status(402).json({ error: "You've used your free designs.", code: "limit", allowance: store.allowance(req.user!.id) });
-  // Stop: the app calls /designs/stop, or simply goes away. Either way the AI work
-  // is cancelled and the design is given back.
+  // Only Stop (/designs/stop) cancels. A dropped connection doesn't: painting takes
+  // about a minute, phones lock and go to the background, and the app picks the
+  // finished design up afterwards from /designs/run/:id.
   const stop = new AbortController();
   const run = `${req.user!.id}:${String(req.get("x-run-id") ?? crypto.randomUUID()).slice(0, 40)}`;
   running.set(run, stop);
-  res.on("close", () => (running.delete(run), !res.writableFinished && stop.abort()));
   try {
     const out = await generateDesigns(body.data.prompt, body.data.product, { color: body.data.color, placement: body.data.placement, style: body.data.style, direction: body.data.direction }, store.userLang(req.user!.id), stop.signal);
     if (stop.signal.aborted) throw new Error("stopped");
@@ -117,14 +126,20 @@ api.post("/designs", async (req, res) => {
       createdAt: Date.now(),
     };
     store.addDesign(design);
-    res.json(design);
+    remember(run, { status: "done", design });
+    if (!res.writableEnded) res.json(design);
   } catch (e) {
     // Nothing was made, so the design is given back.
     store.refundDesign(req.user!.id, from);
-    if (stop.signal.aborted) return res.headersSent || res.status(499).json({ error: "Stopped.", code: "stopped" });
-    if (e instanceof DesignError) return res.status(422).json({ error: e.message });
-    console.error("generate", e);
-    res.status(502).json({ error: "Designing failed. Please try again." });
+    const out = stop.signal.aborted
+      ? { http: 499, error: "Stopped.", code: "stopped" }
+      : e instanceof DesignError
+        ? { http: 422, error: e.message }
+        : (console.error("generate", e), { http: 502, error: "Designing failed. Please try again." });
+    remember(run, { status: "error", error: out.error, ...(out.code ? { code: out.code } : {}) });
+    if (!res.headersSent) res.status(out.http).json({ error: out.error, ...(out.code ? { code: out.code } : {}) });
+  } finally {
+    running.delete(run);
   }
 });
 
@@ -184,6 +199,14 @@ api.post("/designs/ask", async (req, res) => {
   } catch {
     if (!res.headersSent) res.json({ ask: false, question: "", options: [] });
   }
+});
+
+// A run's outcome, for an app whose connection dropped while the design was being made.
+api.get("/designs/run/:id", (req, res) => {
+  const run = `${req.user!.id}:${String(req.params.id).slice(0, 40)}`;
+  const r = results.get(run);
+  if (r) return res.json(r.status === "done" ? { status: "done", design: r.design } : { status: "error", error: r.error, code: r.code });
+  res.json({ status: running.has(run) ? "working" : "unknown" });
 });
 
 api.post("/designs/stop", (req, res) => {

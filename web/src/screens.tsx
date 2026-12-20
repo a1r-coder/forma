@@ -646,10 +646,41 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
     const ctl = new AbortController();
     const runId = Math.random().toString(36).slice(2, 12);
     current.current = { aiId, runId, ctl };
+    // Exactly one ending per run: the reply, a recovered result, Stop, or an error.
+    let settled = false;
+    const settle = (f: () => void) => {
+      if (settled) return;
+      settled = true;
+      f();
+      timers.forEach(clearTimeout);
+      document.removeEventListener("visibilitychange", onVisible);
+      if (current.current?.aiId === aiId) current.current = null;
+      me.refresh().catch(() => undefined);
+    };
+    const done = (design: Design) => settle(() => (haptic("success"), update(aiId, { status: "done", design, step: CHAT_STEPS.length }), persist([{ role: "ai", designId: design.id }])));
+    const failed = (e: ApiError) => settle(() => (haptic("error"), update(aiId, { status: "error", error: e.message, code: e.code })));
+    const stopped = () => settle(() => update(aiId, { status: "error", error: t("Stopped. Nothing was used."), code: "stopped" }));
+    // The server keeps designing when the connection drops (phone locked, Telegram in
+    // the background), so ask it for the result instead of giving up.
+    const check = async () => {
+      const r = await api.designRun(runId).catch(() => null);
+      if (r?.status === "done") done(r.design);
+      else if (r?.status === "error") r.code === "stopped" ? stopped() : failed(new ApiError(t(r.error), r.code));
+      return r?.status ?? null;
+    };
+    const recover = async () => {
+      for (let i = 0; i < 80 && !settled && !ctl.signal.aborted; i++) {
+        await new Promise((r) => setTimeout(r, 3000));
+        const s = await check();
+        if (s === "unknown" && i > 3) break; // the server never got it
+      }
+      if (!settled) ctl.signal.aborted ? stopped() : failed(new ApiError(t("Designing failed. Please try again.")));
+    };
+    const onVisible = () => document.visibilityState === "visible" && !settled && void check();
+    document.addEventListener("visibilitychange", onVisible);
     api.createDesignRun(req.prompt, req.product, req.prefs, runId, ctl.signal)
-      .then((design) => (haptic("success"), update(aiId, { status: "done", design, step: CHAT_STEPS.length }), persist([{ role: "ai", designId: design.id }])))
-      .catch((e) => (ctl.signal.aborted ? update(aiId, { status: "error", error: t("Stopped. Nothing was used."), code: "stopped" }) : (haptic("error"), update(aiId, { status: "error", error: e.message, code: (e as ApiError).code }))))
-      .finally(() => (timers.forEach(clearTimeout), current.current?.aiId === aiId && (current.current = null), me.refresh().catch(() => undefined)));
+      .then(done)
+      .catch((e) => (ctl.signal.aborted ? stopped() : e instanceof ApiError ? failed(e) : void recover()));
   };
   const stopDrawing = () => {
     const c = current.current;
@@ -1298,7 +1329,6 @@ export function Plan({ nav }: { nav: Nav }) {
         t("{n} designs, three versions each", { n: plan.designs }),
         t("Change any design by chatting with Forma"),
         t("Paid once with Click or Payme. It doesn't renew by itself."),
-        t("Every order adds {n} free designs", { n: plan.orderBonus }),
       ]
     : [];
   return (
@@ -1322,7 +1352,7 @@ export function Plan({ nav }: { nav: Nav }) {
             <span style={{ width: 40, height: 40, flex: "none", borderRadius: 999, background: "var(--soft)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700 }}>{a.left}</span>
             <div className="col grow">
               <span style={{ fontWeight: 600, fontSize: 15 }}>{leftLabel(a)}</span>
-              <span className="small muted">{a.plan ? t("Plus is on until {date}", { date: dateLabel(a.plan.until) }) : a.left > 0 ? t("Free to start. Every order adds {n} more.", { n: plan.orderBonus }) : t("Order something to get {n} more for free", { n: plan.orderBonus })}</span>
+              <span className="small muted">{a.plan ? t("Plus is on until {date}", { date: dateLabel(a.plan.until) }) : a.left > 0 ? t("Free to start.") : t("You've used your free designs. Forma Plus opens soon.")}</span>
             </div>
           </div>
           <ul className="card col" style={{ listStyle: "none", margin: 0, gap: 14 }}>

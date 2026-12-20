@@ -26,6 +26,7 @@ interface Data {
   saved?: Record<string, string[]>; // user id -> design ids they saved, newest first
   chats?: Record<string, Chat[]>; // user id -> their design chats, newest first
   seq: number;
+  freeTopUp?: number; // the free-design allowance existing users were last topped up to
 }
 
 const file = path.join(config.dataDir, "forma.json");
@@ -35,6 +36,18 @@ try {
   data = { ...data, ...JSON.parse(fs.readFileSync(file, "utf8")) };
 } catch {
   // first run: start empty
+}
+
+// When the free allowance goes up (3 → 10), people who already started get the
+// difference too, once. New people simply start with the new number.
+{
+  const was = data.freeTopUp ?? 3;
+  if (config.plan.free > was) {
+    for (const u of Object.values(data.users)) if (u.gens !== undefined) u.gens += config.plan.free - was;
+    data.freeTopUp = config.plan.free;
+    fs.mkdirSync(config.dataDir, { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(data));
+  }
 }
 
 let timer: NodeJS.Timeout | null = null;
