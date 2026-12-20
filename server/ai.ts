@@ -135,6 +135,36 @@ const TAKES = [
   { name: "Line art", description: "A light, elegant line drawing.", style: "elegant fine line-art drawing with a few small colour accents" },
 ];
 
+// Claude as art director: the person's few words (in any language) become a full
+// brief for the image model, so the painting is the best version of their idea.
+const ART_DIRECTOR = `You are the art director at Forma, a print-on-demand clothing studio in Tashkent. A customer describes a design for a garment in a few words, in any language. Write the single prompt an image model will paint from, so the result is the best possible print of their idea.
+
+Write in English, one paragraph of 60 to 120 words, with no preamble, quotes or notes. Include:
+- The exact subject they asked for: keep every named thing, place, person type, animal, object and colour. Never swap in something else.
+- One specific art style. If they named a style (watercolour, anime, oil, line art, photo...), use it precisely; otherwise pick the style that suits the idea best as streetwear print art (bold screen-print illustration, detailed ink illustration, vintage travel poster, painterly illustration...).
+- Composition: one strong centred motif that fills most of a square, with a clear silhouette that reads from a distance.
+- A palette of a few colours that stand out on the garment colour given, plus light and mood.
+- Print rules, always: on a completely flat solid background in the exact colour given, with nothing else around the artwork; no garment, mockup, model, frame, border, watermark or signature; no text or letters unless the customer asked for words, and then the exact words in quotes.
+No brand logos or characters owned by others: describe an original design in the same spirit instead.`;
+
+async function artPrompt(idea: string, item: string, garment: string, bg: string, signal?: AbortSignal) {
+  const response = await client.beta.messages.create(
+    {
+      model: "claude-opus-5-5",
+      max_tokens: 800,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "low" },
+      system: ART_DIRECTOR,
+      messages: [{ role: "user", content: `Garment: ${item}, colour ${garment}\nBackground colour for the artwork: ${bg}\nCustomer's idea: ${idea}` }],
+    },
+    { signal },
+  );
+  const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim();
+  if (response.stop_reason === "refusal" || text.length < 20) throw new Error("no art prompt");
+  return text.slice(0, 2000);
+}
+
 // One picture painted by Higgsfield per request: each painting costs API credit, so a
 // request makes exactly one and counts as one design. It sits on pure black (dark
 // blanks) or pure white (light blanks) so it blends into the fabric.
@@ -142,13 +172,11 @@ async function paintedDesigns(prompt: string, product: Product, prefs: Prefs, si
   const color = prefs.color ?? BLANKS.black;
   const dark = lum(color) < 128;
   const item = product === "hoodie" ? "hoodie" : "T-shirt";
+  const bg = dark ? "black #000000" : "white #FFFFFF";
+  const plain = `Print artwork for a ${item}: ${prompt}. Square, centred composition filling most of the square, on a completely flat pure ${bg} background with nothing else around it. No T-shirt, no mockup, no person wearing it, no frame, no border, no watermark. Only include lettering if the description asks for words, spelled exactly.`;
   let image: string;
   try {
-    image = await paint(
-      `Print artwork for a ${item}: ${prompt}. Square, centred composition filling most of the square, on a completely flat pure ${dark ? "black #000000" : "white #FFFFFF"} background with nothing else around it. No T-shirt, no mockup, no person wearing it, no frame, no border, no watermark. Only include lettering if the description asks for words, spelled exactly.`,
-      150_000,
-      signal,
-    );
+    image = await paint(await artPrompt(prompt, item, color, bg, signal).catch((e) => (signal?.aborted ? Promise.reject(e) : plain)), 150_000, signal);
   } catch (e) {
     if (signal?.aborted) throw e;
     console.error("paint", (e as Error).message);

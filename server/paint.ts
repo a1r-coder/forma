@@ -8,7 +8,13 @@ import sharp from "sharp";
 import { config } from "./config.ts";
 
 const API = process.env.HF_API_BASE || "https://api.higgsfield.ai"; // HF_API_BASE: only for local tests
-const MODEL = "higgsfield-ai/soul/v2/standard";
+// Grok Image 2 paints the cleanest print artwork of the models on the API (tested
+// side by side with Soul, Recraft, Ideogram and Z-Image); Ideogram 4.0 steps in
+// if Grok is down or refuses.
+const MODELS: { path: string; body: (prompt: string) => Record<string, unknown> }[] = [
+  { path: "xai/grok-imagine-image-2.0", body: (prompt) => ({ prompt, aspect_ratio: "1:1", resolution: "2k", quality: "medium" }) },
+  { path: "ideogram/v4.0", body: (prompt) => ({ prompt: prompt.slice(0, 2048), aspect_ratio: "1:1", rendering_speed: "QUALITY" }) },
+];
 export const ART_DIR = path.join(config.dataDir, "art");
 
 // "id:secret", from HF_CREDENTIALS or from HF_API_KEY_ID and HF_API_KEY_SECRET.
@@ -35,14 +41,16 @@ async function hf(url: string, init?: RequestInit) {
 export async function checkPainting() {
   if (!paintingOn()) return console.warn("Painted designs are off: HF_CREDENTIALS is not set.");
   try {
-    const res = await fetch(`${API}/estimate/${MODEL}`, {
-      method: "POST",
-      headers: { Authorization: `Key ${credentials()}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: "test", aspect_ratio: "1:1", resolution: "1080p", batch_size: 1 }),
-    });
-    const body = await res.text();
-    if (res.ok) console.log(`Higgsfield key works. One painted image costs: ${body.slice(0, 120)}`);
-    else console.error(`Higgsfield key check failed (${res.status}): ${body.slice(0, 200)}`);
+    for (const m of MODELS) {
+      const res = await fetch(`${API}/estimate/${m.path}`, {
+        method: "POST",
+        headers: { Authorization: `Key ${credentials()}`, "Content-Type": "application/json" },
+        body: JSON.stringify(m.body("test")),
+      });
+      const body = await res.text();
+      if (res.ok) console.log(`Higgsfield ${m.path}: one painted image costs ${body.slice(0, 120)}`);
+      else console.error(`Higgsfield key check for ${m.path} failed (${res.status}): ${body.slice(0, 200)}`);
+    }
   } catch (e) {
     console.error("Higgsfield key check failed:", (e as Error).message);
   }
@@ -52,11 +60,28 @@ export async function checkPainting() {
 // signal: when the person presses Stop, the job is cancelled at Higgsfield (refunded
 // there while it is still queued) and no more status checks are made.
 export async function paint(prompt: string, timeoutMs = 150_000, signal?: AbortSignal): Promise<string> {
+  // one deadline for the whole request: the fallback only gets the time that's left
+  const deadline = Date.now() + timeoutMs;
+  let last: Error | null = null;
+  for (const m of MODELS) {
+    if (deadline - Date.now() < 20_000) break;
+    try {
+      return await paintWith(m, prompt, deadline - Date.now(), signal);
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      last = e as Error;
+      console.error(`paint with ${m.path}:`, last.message);
+    }
+  }
+  throw last ?? new Error("No painting model");
+}
+
+async function paintWith(m: (typeof MODELS)[number], prompt: string, timeoutMs: number, signal?: AbortSignal): Promise<string> {
   signal?.throwIfAborted();
-  const job = await hf(`${API}/${MODEL}`, {
+  const job = await hf(`${API}/${m.path}`, {
     method: "POST",
     headers: { "Idempotency-Key": crypto.randomUUID() },
-    body: JSON.stringify({ prompt, aspect_ratio: "1:1", resolution: "1080p", batch_size: 1 }),
+    body: JSON.stringify(m.body(prompt)),
     signal,
   });
   const statusUrl = job.status_url ?? `${API}/requests/${job.request_id}/status`;
@@ -71,7 +96,10 @@ export async function paint(prompt: string, timeoutMs = 150_000, signal?: AbortS
     const s = await hf(statusUrl);
     if (s.status === "completed" && s.images?.[0]?.url) return save(s.images[0].url);
     if (s.status === "failed" || s.status === "nsfw" || s.status === "canceled") throw new Error(`Higgsfield ${s.status}${s.error ? `: ${s.error}` : ""}`);
-    if (Date.now() > until) throw new Error("Higgsfield took too long");
+    if (Date.now() > until) {
+      cancel();
+      throw new Error("Higgsfield took too long");
+    }
   }
 }
 
