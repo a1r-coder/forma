@@ -101,18 +101,13 @@ type Prefs = { color?: string; placement?: string; style?: DesignStyle };
 
 // signal: aborted when the person presses Stop; every AI call stops with it.
 export async function generateDesigns(prompt: string, product: Product, prefs: Prefs = {}, lang?: string, signal?: AbortSignal) {
-  // Image models garble lettering ("Ikki muhandis" came out as "kkichi muhundis"), so
-  // anything with words to print is drawn as vector type, which spells them exactly.
+  // Every design is painted by Higgsfield. Lettering included: Grok Image 2 spells
+  // quoted words correctly ("Ikki muhandis", "Toshkent" tested), as long as the prompt
+  // spells them out, so the exact words go into the prompt.
   const words = letteringIn(prompt);
-  if (prefs.style === "painted" && paintingOn() && !words) return paintedDesigns(prompt, product, prefs, signal);
-  try {
-    return await claudeDesigns(prompt, product, prefs, lang, signal, words);
-  } catch (e) {
-    // Claude unavailable (no credit, outage): paint with Higgsfield instead, if it's set up.
-    if (e instanceof DesignError || !paintingOn() || signal?.aborted) throw e;
-    console.error("Claude designer failed, painting with Higgsfield instead:", (e as Error).message);
-    return paintedDesigns(prompt, product, prefs, signal);
-  }
+  if (paintingOn()) return paintedDesigns(prompt, product, prefs, signal, words);
+  // Only without a Higgsfield key: Claude draws vector designs.
+  return claudeDesigns(prompt, product, prefs, lang, signal, words);
 }
 
 // Does the idea ask for words on the print? Returns the exact words when they are
@@ -168,15 +163,23 @@ async function artPrompt(idea: string, item: string, garment: string, bg: string
 // One picture painted by Higgsfield per request: each painting costs API credit, so a
 // request makes exactly one and counts as one design. It sits on pure black (dark
 // blanks) or pure white (light blanks) so it blends into the fabric.
-async function paintedDesigns(prompt: string, product: Product, prefs: Prefs, signal?: AbortSignal) {
+async function paintedDesigns(prompt: string, product: Product, prefs: Prefs, signal?: AbortSignal, words: string[] | boolean = false) {
   const color = prefs.color ?? BLANKS.black;
   const dark = lum(color) < 128;
   const item = product === "hoodie" ? "hoodie" : "T-shirt";
   const bg = dark ? "black #000000" : "white #FFFFFF";
-  const plain = `Print artwork for a ${item}: ${prompt}. Square, centred composition filling most of the square, on a completely flat pure ${bg} background with nothing else around it. No T-shirt, no mockup, no person wearing it, no frame, no border, no watermark. Only include lettering if the description asks for words, spelled exactly.`;
+  // The exact words to print, spelled out so the image model copies them letter for letter.
+  const lettering = Array.isArray(words)
+    ? ` The lettering must read exactly ${words.map((w) => `"${w}"`).join(" and ")}, spelled letter for letter, large, clean and legible, as the main element. No other text.`
+    : words
+      ? " Include the words the description asks for, spelled exactly, large, clean and legible. No other text."
+      : " No text or letters.";
+  const plain = `Print artwork for a ${item}: ${prompt}.${lettering} Square, centred composition filling most of the square, on a completely flat pure ${bg} background with nothing else around it. No T-shirt, no mockup, no person wearing it, no frame, no border, no watermark.`;
   let image: string;
   try {
-    image = await paint(await artPrompt(prompt, item, color, bg, signal).catch((e) => (signal?.aborted ? Promise.reject(e) : plain)), 150_000, signal);
+    // Claude's art-direction brief when it's available; otherwise the plain prompt, which Grok handles well.
+    const brief = await artPrompt(prompt, item, color, bg, signal).then((b) => b + (Array.isArray(words) ? lettering : "")).catch((e) => (signal?.aborted ? Promise.reject(e) : plain));
+    image = await paint(brief, 150_000, signal);
   } catch (e) {
     if (signal?.aborted) throw e;
     console.error("paint", (e as Error).message);
@@ -185,7 +188,7 @@ async function paintedDesigns(prompt: string, product: Product, prefs: Prefs, si
   const variants: Variant[] = [
     { key: "A", name: "Painted", description: "Painted from your words.", garmentColor: color, inkColors: [], svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"></svg>', image, placement: "chest" },
   ];
-  const motif = prompt.split(/\s+/).slice(0, 3).join(" ");
+  const motif = Array.isArray(words) ? words.join(" · ").slice(0, 40) : prompt.split(/\s+/).slice(0, 3).join(" ");
   return { brief: { palette: "Full colour", motif, print: "DTF · full colour" }, variants };
 }
 
