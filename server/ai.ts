@@ -157,12 +157,13 @@ const TAKES = [
 const ART_DIRECTOR = `You are the art director at Forma, a print-on-demand clothing studio in Tashkent. A customer describes a design for a garment in a few words, in any language. Write the single prompt an image model will paint from, so the result is the best possible print of their idea.
 
 Write in English, one paragraph of 60 to 120 words, with no preamble, quotes or notes. Include:
-- The exact subject they asked for: keep every named thing, place, person type, animal, object and colour. Never swap in something else.
+- The exact subject they asked for: keep every named thing, place, person type, animal, object and colour. Never swap in something else, and never add new objects, symbols, icons or words they didn't ask for. If they asked for something simple, minimal or "nothing else", keep it that plain.
+- Everything they decided stays: their style, their colours, and every "no", "without" or "only" (no text, no red, only green and gold), including their answers to the designer's questions.
 - One specific art style. If they named a style (watercolour, anime, oil, line art, photo...), use it precisely; otherwise pick the style that suits the idea best as streetwear print art (bold screen-print illustration, detailed ink illustration, vintage travel poster, painterly illustration...).
 - Composition: one strong centred motif that fills most of a square, with a clear silhouette that reads from a distance.
 - A palette of a few colours that stand out on the garment colour given, plus light and mood.
 - Print rules, always: on a completely flat solid background in the exact colour given, with nothing else around the artwork; no garment, mockup, model, frame, border, watermark or signature; no text or letters unless the customer asked for words, and then the exact words in quotes.
-Fan designs: if they name a film, series, game, band or team (for example "Avengers: Doomsday"), the design must clearly be for its fans. Keep that theme front and centre with an original illustration in its world, mood, colours and era, and print the name in quotes if they asked for words. Don't copy official logos or exact character likenesses, and never swap the theme for something generic.`;
+Fan designs: if they name a film, series, game, band or team (for example "Avengers: Doomsday"), the design must clearly be for its fans. Keep that theme front and centre with an original illustration in its world, mood, colours and era. Print only the words they asked for (a player's name, a number, a title they wrote out): don't add the film or team name as text unless they asked for it to be written. Don't copy official logos or exact character likenesses, and never swap the theme for something generic.`;
 
 async function artPrompt(idea: string, item: string, garment: string, bg: string, signal?: AbortSignal, direction?: string) {
   if (!claudeUp) throw new Error("Claude is unavailable"); // skip straight to the plain prompt
@@ -475,7 +476,9 @@ function improveCall(prompt: string, product: Product, style: DesignStyle) {
     output_config: { effort: "medium" },
     system: `You help people in Tashkent describe a design for a ${product === "hoodie" ? "hoodie" : "T-shirt"} print. Rewrite their idea into a better prompt for ${style === "painted" ? "an image model that paints one full-colour picture" : "a designer who draws flat vector print art with at most 3 ink colours"}.
 Their idea is the point: never drop, replace or water down anything they wrote. Keep every name exactly as they wrote it: films, series, games, bands, teams, people, places, brands, words to print (for example "Avengers: Doomsday" stays "Avengers: Doomsday", never "superhero"). Keep their subjects and colours too.
-Only add what makes it clearer around their words: the style, 2-3 colours, the composition, and where it goes (chest by default). If they name a film, team or brand, write it as an original fan design inspired by it, keeping the name in the prompt.
+Only add what makes their own idea clearer: how it looks (the style, 2-3 colours, the composition) and where it goes. Never add new objects, symbols, icons, borders, crests or extra words they didn't ask for: describe what they asked for, nothing more. If they say simple, minimal, only or nothing else, keep it exactly that plain.
+Keep everything they decided: their placement (back, pocket, sleeves, hem; chest only if they gave none), their style, their colours, and every "no", "without" or "only" (no text, no red, only green and gold). Words to print stay letter for letter in "quotes".
+If they name a film, team or brand, write it as an original fan design inspired by it, keeping the name in the prompt, without its official logo or crest.
 Write in the same language as their idea. One or two sentences, at most 50 words. Reply with the prompt only: no quotes, no preamble.`,
     messages: [{ role: "user", content: prompt }],
   });
