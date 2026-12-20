@@ -118,7 +118,10 @@ export async function sendToShop(o: Order, request = false) {
   if (!request) store.updateOrder(o.id, { status: "sent" });
   const order = store.getOrder(o.id)!;
   void notifyCustomer(order);
-  if (!bot || !config.shopChatId) return;
+  // Where new orders go: the print shop's group if one is set, otherwise straight
+  // to the admins (ADMIN_IDS) as a message from the bot.
+  const chats = config.shopChatId ? [config.shopChatId] : config.adminIds.map(String);
+  if (!bot || !chats.length) return;
   const design = store.getDesign(order.designId) ?? catalogDesign(order.designId);
   const variant = design?.variants.find((v) => v.key === order.variant);
   // No customer details here: phone and address are only on the shop page.
@@ -131,24 +134,24 @@ export async function sendToShop(o: Order, request = false) {
     `Delivery details are on the shop page.`,
   ].join("\n");
   const kb = shopKeyboard(order.id, request ? "sent" : "printing");
-  try {
-    if (variant && design && design.brief.print !== "No print") {
-      // where each print goes, as a picture, before the file itself
-      const pic = await placementPicture(order, design, variant);
-      if (pic) await bot.api.sendPhoto(config.shopChatId, new InputFile(pic, `${order.id}-placement.jpg`), { caption: `${order.id} · placement` });
-      const painted = variant.image ? artFile(variant.image) : null;
-      const file = painted
-        ? new InputFile(painted, `${order.id}-${variant.key}${painted.slice(painted.lastIndexOf("."))}`)
-        : new InputFile(Buffer.from(variant.svg), `${order.id}-${variant.key}.svg`);
-      await bot.api.sendDocument(config.shopChatId, file, {
-        caption,
-        reply_markup: kb,
-      });
-    } else {
-      await bot.api.sendMessage(config.shopChatId, caption, { reply_markup: kb });
+  const pic = variant && design && design.brief.print !== "No print" ? await placementPicture(order, design, variant).catch(() => null) : null;
+  for (const chat of chats) {
+    try {
+      if (variant && design && design.brief.print !== "No print") {
+        // where each print goes, as a picture, before the file itself
+        if (pic) await bot.api.sendPhoto(chat, new InputFile(pic, `${order.id}-placement.jpg`), { caption: `${order.id} · placement` });
+        const painted = variant.image ? artFile(variant.image) : null;
+        const file = painted
+          ? new InputFile(painted, `${order.id}-${variant.key}${painted.slice(painted.lastIndexOf("."))}`)
+          : new InputFile(Buffer.from(variant.svg), `${order.id}-${variant.key}.svg`);
+        await bot.api.sendDocument(chat, file, { caption, reply_markup: kb });
+      } else {
+        await bot.api.sendMessage(chat, caption, { reply_markup: kb });
+      }
+    } catch (e) {
+      // an admin who never pressed Start in the bot can't be messaged
+      console.error(`send order ${order.id} to ${chat === config.shopChatId ? "the shop group" : "an admin"}:`, (e as Error).message);
     }
-  } catch (e) {
-    console.error("send to shop", (e as Error).message);
   }
 }
 
@@ -210,7 +213,9 @@ export function setupBot() {
 
   // Print shop buttons in the group.
   bot.callbackQuery(/^st:(F-\d+):(\w+)$/, async (ctx) => {
-    if (String(ctx.chat?.id) !== config.shopChatId) return ctx.answerCallbackQuery();
+    // the shop group's buttons, or an admin's own copy of the order
+    const allowed = (config.shopChatId && String(ctx.chat?.id) === config.shopChatId) || (ctx.from && config.adminIds.includes(ctx.from.id));
+    if (!allowed) return ctx.answerCallbackQuery();
     const [, id, status] = ctx.match;
     const r = await advanceOrder(id, status);
     const o = "order" in r ? r.order : store.getOrder(id);
