@@ -6,6 +6,27 @@ import type { Product, Variant } from "../shared/types.ts";
 
 const client = new Anthropic();
 
+// Is Claude usable right now (key set, account has credit)? "Improve my prompt" is
+// only offered while it is. Checked at start and every 10 minutes with a one-token
+// request, and updated by every real call.
+let claudeUp = false;
+export const claudeWorks = () => claudeUp;
+const accountProblem = (e: unknown) => {
+  const status = (e as { status?: number }).status;
+  return status === 400 || status === 401 || status === 403; // no credit, bad or revoked key
+};
+export async function checkClaude() {
+  if (!process.env.ANTHROPIC_API_KEY) return void (claudeUp = false);
+  try {
+    await client.messages.create({ model: "claude-haiku-5-5", max_tokens: 1, messages: [{ role: "user", content: "ok" }] });
+    if (!claudeUp) console.log("Claude works: Improve my prompt is on.");
+    claudeUp = true;
+  } catch (e) {
+    if (claudeUp || accountProblem(e)) console.warn("Claude is unavailable, Improve my prompt is hidden:", (e as Error).message.slice(0, 160));
+    if (accountProblem(e)) claudeUp = false;
+  }
+}
+
 export const BLANKS: Record<string, string> = {
   white: "#F5F5F2",
   black: "#1C1D1F",
@@ -143,6 +164,7 @@ Write in English, one paragraph of 60 to 120 words, with no preamble, quotes or 
 No brand logos or characters owned by others: describe an original design in the same spirit instead.`;
 
 async function artPrompt(idea: string, item: string, garment: string, bg: string, signal?: AbortSignal) {
+  if (!claudeUp) throw new Error("Claude is unavailable"); // skip straight to the plain prompt
   const response = await client.beta.messages.create(
     {
       model: "claude-opus-5-5",
@@ -155,6 +177,7 @@ async function artPrompt(idea: string, item: string, garment: string, bg: string
     },
     { signal },
   );
+  claudeUp = true;
   const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim();
   if (response.stop_reason === "refusal" || text.length < 20) throw new Error("no art prompt");
   return text.slice(0, 2000);
@@ -272,7 +295,19 @@ async function claudeDesigns(prompt: string, product: Product, prefs: Prefs = {}
 // "Improve my prompt": turns a rough idea into a clear, visual brief for a print,
 // in the person's own language. Short, so it still reads like their idea.
 export async function improvePrompt(prompt: string, product: Product, style: DesignStyle) {
-  const response = await client.beta.messages.create({
+  const response = await improveCall(prompt, product, style).catch((e) => {
+    if (accountProblem(e)) claudeUp = false;
+    throw e;
+  });
+  claudeUp = true;
+  if (response.stop_reason === "refusal") throw new DesignError("Forma can't help with that one. Try describing it another way.");
+  const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim().replace(/^["“«]|["”»]$/g, "");
+  if (text.length < 3) throw new DesignError("Couldn't improve it right now. Please try again.");
+  return text.slice(0, 400);
+}
+
+function improveCall(prompt: string, product: Product, style: DesignStyle) {
+  return client.beta.messages.create({
     model: "claude-opus-5-5",
     max_tokens: 2000,
     betas: ["server-side-fallback-2026-07-01"],
@@ -283,8 +318,4 @@ Keep their idea and anything they named exactly (subjects, words to print, colou
 Write in the same language as their idea. One or two sentences, at most 45 words. No brand logos or characters owned by others. Reply with the prompt only: no quotes, no preamble.`,
     messages: [{ role: "user", content: prompt }],
   });
-  if (response.stop_reason === "refusal") throw new DesignError("Forma can't help with that one. Try describing it another way.");
-  const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim().replace(/^["“«]|["”»]$/g, "");
-  if (text.length < 3) throw new DesignError("Couldn't improve it right now. Please try again.");
-  return text.slice(0, 400);
 }

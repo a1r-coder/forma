@@ -31,7 +31,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   hello: () => call<{ ok: boolean }>("/hello", { method: "POST" }),
-  me: () => call<{ user: { first_name?: string }; prices: { tee: number; hoodie: number }; plan: PlanInfo; allowance: Allowance; demoPayments: boolean }>("/me"),
+  me: () => call<{ user: { first_name?: string }; prices: { tee: number; hoodie: number }; plan: PlanInfo; allowance: Allowance; demoPayments: boolean; improve?: boolean }>("/me"),
   publicConfig: () => call<{ prices: { tee: number; hoodie: number }; plan: PlanInfo; bot: string }>("/public/config"),
   buyPlan: () => call<{ purchase: PlanPurchase; invoiceLink: string | null }>("/plan", { method: "POST" }),
   planPurchase: (id: string) => call<{ purchase: PlanPurchase; allowance: Allowance }>(`/plan/${id}`),

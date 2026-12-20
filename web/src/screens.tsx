@@ -690,6 +690,7 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
       haptic("success");
     } catch (e) {
       toast((e as Error).message);
+      void me.refresh().catch(() => undefined); // if Claude just went down, the button hides
     } finally {
       setImproving(false);
     }
@@ -782,7 +783,8 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
             <Icon name="upload" size={17} stroke={2} />
           </button>
           <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => (pickFile(e.target.files?.[0]), (e.target.value = ""))} />
-          {before.current !== null && !improving ? (
+          {/* Improve needs Claude: hidden while the server says Claude is unavailable */}
+          {!me.data?.improve && before.current === null ? null : before.current !== null && !improving ? (
             <button className="pill" style={{ height: 36 }} onClick={() => (haptic(), setPrompt(before.current ?? ""), (before.current = null))}>{t("Undo")}</button>
           ) : (
             <button className="pill" style={{ height: 36, gap: 6 }} disabled={improving || busy || prompt.trim().length < 3} aria-label={t("Improve my prompt")} onClick={improve}>

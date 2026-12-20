@@ -7,7 +7,7 @@ import { z } from "zod";
 import { planOpen, config, demoPayments, orderRequests } from "./config.ts";
 import { store } from "./store.ts";
 import { requireUser } from "./auth.ts";
-import { generateDesigns, improvePrompt, DesignError } from "./ai.ts";
+import { generateDesigns, improvePrompt, DesignError, claudeWorks, checkClaude } from "./ai.ts";
 import { adminRouter } from "./admin.ts";
 import { shopRouter } from "./shop.ts";
 import { ART_DIR, checkPainting, saveUpload, UploadError } from "./paint.ts";
@@ -58,7 +58,7 @@ api.get("/search", (req, res) => {
 api.use(requireUser);
 
 api.get("/me", (req, res) => {
-  res.json({ user: req.user, prices: config.prices, plan: { ...config.plan, open: planOpen() }, allowance: store.allowance(req.user!.id), demoPayments: demoPayments() });
+  res.json({ user: req.user, prices: config.prices, plan: { ...config.plan, open: planOpen() }, allowance: store.allowance(req.user!.id), demoPayments: demoPayments(), improve: claudeWorks() });
 });
 
 // The Mini App calls this once when it opens: the Telegram user is registered
@@ -384,6 +384,8 @@ const server = app.listen(config.port, () => console.log(`Forma API on :${config
 setupBot();
 
 void checkPainting();
+void checkClaude();
+setInterval(() => void checkClaude(), 10 * 60 * 1000).unref();
 
 // The painted Uzbek designs also go into each admin's My designs (once).
 for (const id of config.adminIds) {
