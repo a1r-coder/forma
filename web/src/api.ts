@@ -56,8 +56,8 @@ export const api = {
   uploadDesign: (file: File, product: "tee" | "hoodie", color?: string) =>
     call<Design>(`/designs/upload?product=${product}${color ? `&color=${encodeURIComponent(color)}` : ""}`, { method: "POST", body: file, headers: { "content-type": file.type } }),
   // The designer's question before painting (free): three answers to tap, or none.
-  askQuestion: (prompt: string, product: "tee" | "hoodie", color?: string) =>
-    call<Question>("/designs/ask", { method: "POST", body: JSON.stringify({ prompt, product, ...(color ? { color } : {}) }) }),
+  askQuestion: (prompt: string, product: "tee" | "hoodie", color?: string, answers: { q: string; a: string }[] = []) =>
+    call<Question>("/designs/ask", { method: "POST", body: JSON.stringify({ prompt, product, ...(color ? { color } : {}), answers }) }),
   saved: () => call<Design[]>("/saved"),
   setSaved: (id: string, on: boolean) => call<{ ids: string[] }>(`/saved/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ on }) }),
   chats: () => call<ChatWithDesigns[]>("/chats"),

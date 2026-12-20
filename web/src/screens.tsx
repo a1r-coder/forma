@@ -567,7 +567,7 @@ const PLACEMENTS: { key: Placement | undefined; label: string; hint: string }[] 
 
 type Msg =
   | { id: number; role: "user"; text: string }
-  | { id: number; role: "ai"; status: "asking" | "question" | "working" | "done" | "error"; step: number; design?: Design; error?: string; code?: string; upload?: File; question?: Question; answered?: string; request: { prompt: string; product: Product; prefs: Prefs } };
+  | { id: number; role: "ai"; status: "asking" | "question" | "working" | "done" | "error"; step: number; design?: Design; error?: string; code?: string; upload?: File; question?: Question; answered?: string; qa?: { q: string; a: string }[]; request: { prompt: string; product: Product; prefs: Prefs } };
 let msgId = 1;
 const CHAT_STEPS = ["Reading your idea", "Writing the brief", "Drawing 3 versions", "Checking print size and colours"];
 
@@ -749,26 +749,39 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
     before.current = null;
     setPrompt("");
     if (refine) return run(req, ai.id);
-    api.askQuestion(text, req.product, prefs.color)
+    askNext(req, [], ai.id);
+  };
+  // The designer's interview: the next question, or, once it understands (or after
+  // five questions), the painting, with every answer passed along.
+  const askNext = (req: { prompt: string; product: Product; prefs: Prefs }, qa: { q: string; a: string }[], aiId: number) => {
+    api.askQuestion(req.prompt, req.product, req.prefs.color, qa)
       .catch(() => ({ ask: false, question: "", options: [] }))
       .then((q) => {
-        if (q.ask) return (haptic(), update(ai.id, { status: "question", question: q }));
-        update(ai.id, { status: "working" });
-        run(req, ai.id);
+        if (q.ask) return (haptic(), update(aiId, { status: "question", question: q, qa }));
+        const paint = qa.length ? { ...req, prefs: { ...req.prefs, direction: qa.map((x) => `${x.q} → ${x.a}`).join("; ") } } : req;
+        update(aiId, { status: "working", request: paint });
+        run(paint, aiId);
       });
   };
-  // The answer: a tapped option, their own words, or "Just paint it" (no direction).
+  // An answer: a tapped option or their own words asks the next question;
+  // "Just paint it" paints now with the answers so far.
   const answer = (q: Extract<Msg, { role: "ai" }>, label: string | null, direction?: string) => {
     if (left === 0) return nav.present({ name: "plan" });
     haptic();
     update(q.id, { status: "done", answered: label ?? t("Just paint it") });
-    const req = { ...q.request, prefs: { ...q.request.prefs, ...(direction ? { direction } : {}) } };
-    const ai: Msg = { id: msgId++, role: "ai", status: "working", step: 0, request: req };
+    const qa = [...(q.qa ?? []), ...(label && q.question ? [{ q: q.question.question, a: (direction ?? label).slice(0, 300) }] : [])];
     const user: Msg[] = label ? [{ id: msgId++, role: "user", text: label }] : [];
-    setMsgs((all) => [...all, ...user, ai]);
     if (label) persist([{ role: "user", text: label }]);
     setPrompt("");
-    run(req, ai.id);
+    if (!label) {
+      const paint = qa.length ? { ...q.request, prefs: { ...q.request.prefs, direction: qa.map((x) => `${x.q} → ${x.a}`).join("; ") } } : q.request;
+      const ai: Msg = { id: msgId++, role: "ai", status: "working", step: 0, request: paint };
+      setMsgs((all) => [...all, ...user, ai]);
+      return run(paint, ai.id);
+    }
+    const ai: Msg = { id: msgId++, role: "ai", status: "asking", step: 0, request: q.request, qa };
+    setMsgs((all) => [...all, ...user, ai]);
+    askNext(q.request, qa, ai.id);
   };
   const retry = (m: Extract<Msg, { role: "ai" }>) => {
     update(m.id, { status: "working", step: 0, error: undefined });
@@ -977,6 +990,7 @@ function AiReply({ m, nav, onRetry, onAnswer }: { m: Extract<Msg, { role: "ai" }
     return (
       <div className="col msg-in" style={{ gap: 10 }}>
         {head}
+        {(m.qa?.length ?? 0) > 0 && <span className="small muted">{t("Question {n}", { n: (m.qa?.length ?? 0) + 1 })}</span>}
         <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, fontWeight: 500 }}>{q.question}</p>
         <div className="col" style={{ gap: 8 }}>
           {q.options.map((o) => {

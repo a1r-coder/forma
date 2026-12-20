@@ -162,7 +162,7 @@ Write in English, one paragraph of 60 to 120 words, with no preamble, quotes or 
 - Composition: one strong centred motif that fills most of a square, with a clear silhouette that reads from a distance.
 - A palette of a few colours that stand out on the garment colour given, plus light and mood.
 - Print rules, always: on a completely flat solid background in the exact colour given, with nothing else around the artwork; no garment, mockup, model, frame, border, watermark or signature; no text or letters unless the customer asked for words, and then the exact words in quotes.
-No brand logos or characters owned by others: describe an original design in the same spirit instead.`;
+Fan designs: if they name a film, series, game, band or team (for example "Avengers: Doomsday"), the design must clearly be for its fans. Keep that theme front and centre with an original illustration in its world, mood, colours and era, and print the name in quotes if they asked for words. Don't copy official logos or exact character likenesses, and never swap the theme for something generic.`;
 
 async function artPrompt(idea: string, item: string, garment: string, bg: string, signal?: AbortSignal, direction?: string) {
   if (!claudeUp) throw new Error("Claude is unavailable"); // skip straight to the plain prompt
@@ -175,7 +175,7 @@ async function artPrompt(idea: string, item: string, garment: string, bg: string
       fallbacks: "default",
       output_config: { effort: "high" },
       system: ART_DIRECTOR,
-      messages: [{ role: "user", content: `Garment: ${item}, colour ${garment}\nBackground colour for the artwork: ${bg}\nCustomer's idea: ${idea}${direction ? `\nThe direction they chose when asked: ${direction}` : ""}` }],
+      messages: [{ role: "user", content: `Garment: ${item}, colour ${garment}\nBackground colour for the artwork: ${bg}\nCustomer's idea: ${idea}${direction ? `\nTheir answers to the designer's questions (follow every one): ${direction}` : ""}` }],
     },
     { signal },
   );
@@ -319,16 +319,19 @@ async function critique(image: string, check: PrintCheck | null, ctx: { idea: st
   return { ...r, score: Math.max(1, Math.min(10, Math.round(r.score))), note: (r.note ?? "").slice(0, 200), problems: (r.problems ?? []).slice(0, 4) };
 }
 
-// 5. Before painting: one question about what the person really wants, with three
-// answers to tap. Asked only when the idea leaves a real choice open; a clear idea
-// goes straight to painting. Free: no picture is made.
+// 5. Before painting: a short interview, one question at a time, so the design is
+// what the person really imagines. Each question has three answers to tap (or they
+// type their own, or say "just paint it"). It stops when the designer understands
+// enough, or after MAX_QUESTIONS. Free: no picture is made.
 export type Question = { ask: boolean; question: string; options: { label: string; detail: string }[] };
-const ASKER = `You are the designer at Forma, a clothing studio in Tashkent. A customer has just described a design for a garment. Before painting anything, decide whether ONE short question would really change the result, like a good designer would ask.
+export const MAX_QUESTIONS = 5;
+const ASKER = `You are the designer at Forma, a clothing studio in Tashkent. A customer has described a design for a garment. Before painting anything, you interview them like a careful designer, one short question at a time, until you understand exactly what they imagine.
 
-Ask (ask true) when the idea leaves an important choice open: the style or mood, who it's for or the occasion, what the main subject should be, or how the words should look. Don't ask (ask false) when the idea is already specific about subject and style, or is a quick follow-up.
+Each time, look at the idea and the answers so far, and ask the single most useful question you haven't asked yet. Good topics, roughly in this order: the main subject and its details; the style (illustration, watercolour, photo-like, minimal line art, vintage poster...); the mood and colours; the composition and how big it is on the garment; any words or names to print and how they should look; who it's for or the occasion.
+Keep asking (ask true) while an answer would still change the design in a way that matters. Stop (ask false) when you could paint it exactly as they imagine, when they have already answered at least the subject and the style and nothing important is open, or when you have asked QUESTIONS_LEFT_TEXT.
 
-When you ask: question is one short friendly sentence. options are exactly three clearly different answers: label is 2-5 words, detail is a short phrase describing what it would look like. Write the question, labels and details in LANGUAGE. No brand logos or characters owned by others.
-When you don't ask: question is "" and options is [].`;
+When you ask: question is one short friendly sentence that builds on what they said. options are exactly three clearly different answers that fit their idea: label is 2-5 words, detail is a short phrase describing what it would look like. Write the question, labels and details in LANGUAGE. No brand logos or characters owned by others.
+When you stop: question is "" and options is [].`;
 const questionSchema = {
   type: "object",
   additionalProperties: false,
@@ -340,9 +343,11 @@ const questionSchema = {
   },
 };
 
-export async function askQuestion(prompt: string, product: Product, color: string | undefined, lang?: string, signal?: AbortSignal): Promise<Question> {
+export async function askQuestion(prompt: string, product: Product, color: string | undefined, lang?: string, signal?: AbortSignal, answers: { q: string; a: string }[] = []): Promise<Question> {
   const none: Question = { ask: false, question: "", options: [] };
-  if (!claudeUp) return none;
+  if (!claudeUp || answers.length >= MAX_QUESTIONS) return none;
+  const left = MAX_QUESTIONS - answers.length;
+  const sofar = answers.length ? `\nQuestions asked so far and the customer's answers:\n${answers.map((x, i) => `${i + 1}. ${x.q}\n   Answer: ${x.a}`).join("\n")}` : "\nNo questions asked yet.";
   const language = LANGUAGE[lang?.slice(0, 2) ?? ""] ?? "English";
   try {
     const response = await client.beta.messages.create(
@@ -352,8 +357,8 @@ export async function askQuestion(prompt: string, product: Product, color: strin
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
         output_config: { effort: "low", format: { type: "json_schema", schema: questionSchema } },
-        system: ASKER.replace("LANGUAGE", language),
-        messages: [{ role: "user", content: `Garment: ${product === "hoodie" ? "hoodie" : "T-shirt"}${color ? `, colour ${color}` : ""}\nIdea: ${prompt}` }],
+        system: ASKER.replace("LANGUAGE", language).replace("QUESTIONS_LEFT_TEXT", `${MAX_QUESTIONS} questions in total (${left} left)`),
+        messages: [{ role: "user", content: `Garment: ${product === "hoodie" ? "hoodie" : "T-shirt"}${color ? `, colour ${color}` : ""}\nIdea: ${prompt}${sofar}` }],
       },
       { signal },
     );
@@ -467,10 +472,11 @@ function improveCall(prompt: string, product: Product, style: DesignStyle) {
     max_tokens: 2000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
-    output_config: { effort: "low" },
+    output_config: { effort: "medium" },
     system: `You help people in Tashkent describe a design for a ${product === "hoodie" ? "hoodie" : "T-shirt"} print. Rewrite their idea into a better prompt for ${style === "painted" ? "an image model that paints one full-colour picture" : "a designer who draws flat vector print art with at most 3 ink colours"}.
-Keep their idea and anything they named exactly (subjects, words to print, colours). Add only what makes it clearer: the main subject, the style, 2-3 colours, the composition, and where it goes (chest by default).
-Write in the same language as their idea. One or two sentences, at most 45 words. No brand logos or characters owned by others. Reply with the prompt only: no quotes, no preamble.`,
+Their idea is the point: never drop, replace or water down anything they wrote. Keep every name exactly as they wrote it: films, series, games, bands, teams, people, places, brands, words to print (for example "Avengers: Doomsday" stays "Avengers: Doomsday", never "superhero"). Keep their subjects and colours too.
+Only add what makes it clearer around their words: the style, 2-3 colours, the composition, and where it goes (chest by default). If they name a film, team or brand, write it as an original fan design inspired by it, keeping the name in the prompt.
+Write in the same language as their idea. One or two sentences, at most 50 words. Reply with the prompt only: no quotes, no preamble.`,
     messages: [{ role: "user", content: prompt }],
   });
 }

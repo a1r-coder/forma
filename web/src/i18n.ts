@@ -448,6 +448,7 @@ const D: Record<string, Entry> = {
   "{n} free designs left": ["Бесплатных дизайнов: {n}", "{n} ta bepul dizayn qoldi"],
   "Forma Plus is on": ["Forma Plus подключён", "Forma Plus yoqildi"],
   "Got it": ["Понятно", "Tushunarli"],
+  "Question {n}": ["Вопрос {n}", "{n}-savol"],
   "Forma Plus opens soon": ["Forma Plus скоро откроется", "Forma Plus tez orada ochiladi"],
   "We're getting payments ready. Check back very soon.": ["Мы готовим оплату. Загляните совсем скоро.", "To'lovni tayyorlayapmiz. Tez orada qayting."],
   "{n} designs, three versions each": ["{n} дизайнов, по три варианта", "{n} ta dizayn, har biri uch variantda"],

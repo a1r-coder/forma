@@ -86,7 +86,7 @@ const CreateDesign = z.object({
   color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
   placement: z.enum(["chest", "sleeves", "hem"]).optional(),
   style: z.enum(["vector", "painted"]).optional(),
-  direction: z.string().trim().max(300).optional(), // the answer to the designer's question
+  direction: z.string().trim().max(2000).optional(), // the answers to the designer's questions
 });
 // Designs being made right now, so Stop can cancel them: "<user id>:<run id>".
 const running = new Map<string, AbortController>();
@@ -181,10 +181,16 @@ api.use("/designs/upload", (err: { type?: string }, _req: express.Request, res: 
   next(err);
 });
 
-// Before painting: the designer may ask one question about what the person really
-// wants, with three answers to tap. Free (nothing is painted), limited per hour.
+// Before painting: the designer interviews the person, one question at a time, with
+// three answers to tap. Free (nothing is painted), limited per hour.
 const asking = new Map<number, number[]>();
-const Ask = z.object({ prompt: z.string().trim().min(3).max(400), product: z.enum(["tee", "hoodie"]), color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional() });
+const Ask = z.object({
+  prompt: z.string().trim().min(3).max(400),
+  product: z.enum(["tee", "hoodie"]),
+  color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
+  // the interview so far: each question and the customer's answer
+  answers: z.array(z.object({ q: z.string().max(300), a: z.string().max(300) })).max(8).optional(),
+});
 api.post("/designs/ask", async (req, res) => {
   const body = Ask.safeParse(req.body);
   if (!body.success) return res.json({ ask: false, question: "", options: [] });
@@ -195,7 +201,7 @@ api.post("/designs/ask", async (req, res) => {
   const stop = new AbortController();
   res.on("close", () => !res.writableFinished && stop.abort());
   try {
-    res.json(await askQuestion(body.data.prompt, body.data.product, body.data.color, store.userLang(req.user!.id), stop.signal));
+    res.json(await askQuestion(body.data.prompt, body.data.product, body.data.color, store.userLang(req.user!.id), stop.signal, body.data.answers ?? []));
   } catch {
     if (!res.headersSent) res.json({ ask: false, question: "", options: [] });
   }
