@@ -30,6 +30,27 @@
   .login .card { width: min(420px, 100%); padding: 32px; display: flex; flex-direction: column; gap: 14px; }
   .login h1 { margin: 8px 0 0; font-size: 26px; letter-spacing: -0.6px; }
   .login p { margin: 0; }
+  /* Orders section: everything the print shop needs, customer details included */
+  .otabs { display: flex; gap: 6px; margin: 2px 0 12px; }
+  .otabs button { height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; }
+  .otabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .otabs b { margin-left: 6px; opacity: .7; font-variant-numeric: tabular-nums; }
+  .olist { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+  .order { padding: 16px; display: flex; flex-direction: column; gap: 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--bg); }
+  .order .top { display: flex; gap: 14px; }
+  .order .art { width: 84px; height: 84px; flex: none; border-radius: 16px; display: grid; place-items: center; background: var(--soft); }
+  .order .blank { width: 66px; height: 66px; border-radius: 14px; display: grid; place-items: center; }
+  .order .blank img { width: 74%; height: 74%; object-fit: contain; }
+  .order .oid { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; }
+  .order dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 14px; }
+  .order dt { color: var(--muted); }
+  .order dd { margin: 0; word-break: break-word; }
+  .order .phone { font-size: 16px; font-weight: 600; text-decoration: none; color: var(--ink); }
+  .order .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .order .acts .btn { flex: 1; height: 40px; font-size: 14px; }
+  .opill { display: inline-flex; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 600; align-items: center; background: #e8edff; color: #1f43d6; }
+  .opill.done { background: #e7f4ec; color: #1c6b3c; }
+  @media (prefers-color-scheme: dark) { .opill { background: #1c2650; color: #a9bcff; } .opill.done { background: #173a26; color: #8fd8aa; } }
   .field { height: 48px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; }
   .field:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
   .wait { display: flex; align-items: center; gap: 10px; }
@@ -105,6 +126,14 @@
   </header>
   <div class="error" id="err" role="alert" hidden></div>
   <section class="tiles" id="tiles" aria-label="Totals"></section>
+  <section class="card panel" style="margin-top: 10px" aria-label="Orders">
+    <h2>Orders</h2>
+    <div class="otabs" role="group" aria-label="Order list">
+      <button data-otab="todo" aria-pressed="true">To do<b id="oTodo">0</b></button>
+      <button data-otab="done" aria-pressed="false">Delivered<b id="oDone">0</b></button>
+    </div>
+    <div class="olist" id="olist" aria-live="polite"></div>
+  </section>
   <div class="grid2">
     <section class="card panel">
       <h2>Last 14 days</h2>
@@ -235,6 +264,60 @@
     $("updated").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   }
 
+  /* ---------- orders ---------- */
+  const OSTATUS = { requested: "Request · call to confirm", paid: "Paid", sent: "Confirmed", printing: "Printing", delivering: "Out for delivery", delivered: "Delivered" };
+  const MARK = { sent: "Mark confirmed", printing: "Mark printing", delivering: "Mark out for delivery", delivered: "Mark delivered" };
+  const COLOUR = { "#F5F5F2": "White", "#1C1D1F": "Black", "#2F4A6B": "Navy", "#7E9A84": "Sage", "#EFE8D6": "Cream", "#9A9C9E": "Heather", "#5B4466": "Plum", "#D9C6A5": "Sand" };
+  const PLACE = { chest: "chest", sleeves: "both sleeves", hem: "hem band" };
+  let orders = [];
+  let otab = "todo";
+  const when = (ts) => new Date(ts).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  function orderCard(o) {
+    const d = o.design;
+    const art = d && (d.image || d.svg)
+      ? `<span class="blank" style="background:${esc(d.garmentColor)}"><img alt="" src="${d.image ? esc(d.image) : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(d.svg)}`}"></span>`
+      : `<span class="blank" style="background:${esc(d ? d.garmentColor : "#ccc")}"></span>`;
+    const print = !d ? "—" : !d.svg && !d.image ? "No print (plain blank)" : d.prints && d.prints.length ? `${esc(d.print)}<ul style="margin:6px 0 0; padding-left:18px">${d.prints.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : `${esc(d.print)}, ${esc(PLACE[d.placement] || d.placement)}`;
+    const map = o.location ? ` <a class="small" target="_blank" rel="noopener" href="https://yandex.uz/maps/?pt=${o.location.lng},${o.location.lat}&z=17&l=map">Open map</a>` : "";
+    return `<article class="order" aria-label="${esc(o.id)}">
+      <div class="top">
+        <div class="art">${art}</div>
+        <div style="display:flex; flex-direction:column; gap:5px; min-width:0">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap"><span class="oid">${esc(o.id)}</span><span class="opill ${o.status === "delivered" ? "done" : ""}">${esc(OSTATUS[o.status] || o.status)}</span></div>
+          <span style="font-weight:600">${o.product === "hoodie" ? "Hoodie" : "T-shirt"} · ${esc(o.size)} · ${o.qty} pc</span>
+          <span class="small muted">${when(o.createdAt)} · ${fmt(o.amount)} so'm</span>
+        </div>
+      </div>
+      <dl>
+        <dt>Blank</dt><dd>${esc(COLOUR[(d && d.garmentColor || "").toUpperCase()] || (d && d.garmentColor) || "—")}${d ? ` · ${esc(d.name)}` : ""}</dd>
+        <dt>Print</dt><dd>${print}</dd>
+        <dt>Customer</dt><dd>${esc(o.name) || "—"}</dd>
+        <dt>Phone</dt><dd>${o.phone ? `<a class="phone" href="tel:${esc(o.phone.replace(/[^+\d]/g, ""))}">${esc(o.phone)}</a>` : "—"}</dd>
+        ${o.delivery ? `<dt>Delivery</dt><dd>${esc(o.delivery)}</dd>` : ""}
+        <dt>Address</dt><dd>${esc(o.address) || "—"}${o.addressNote ? `<br><span class="small muted">${esc(o.addressNote)}</span>` : ""}${map}</dd>
+      </dl>
+      <div class="acts">
+        ${d && (d.svg || d.image) ? `<a class="btn light" href="orders/${encodeURIComponent(o.id)}/placement.jpg" target="_blank" rel="noopener">Where it goes</a>` : ""}
+        ${d && (d.svg || d.image) ? `<a class="btn light" href="orders/${encodeURIComponent(o.id)}/file" download>Print file</a>` : ""}
+        ${o.next ? `<button class="btn advance" data-id="${esc(o.id)}" data-next="${o.next}">${MARK[o.next]}</button>` : ""}
+      </div>
+    </article>`;
+  }
+  function renderOrders() {
+    const todo = orders.filter((o) => o.status !== "delivered");
+    const done = orders.filter((o) => o.status === "delivered");
+    $("oTodo").textContent = todo.length; $("oDone").textContent = done.length;
+    document.querySelectorAll("[data-otab]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.otab === otab)));
+    const shown = otab === "todo" ? todo : done;
+    $("olist").innerHTML = shown.length ? shown.map(orderCard).join("") : `<p class="muted small empty">${otab === "todo" ? "No orders to make right now." : "No delivered orders yet."}</p>`;
+    $("olist").querySelectorAll(".advance").forEach((b) => (b.onclick = async () => {
+      b.disabled = true;
+      await get(`orders/${encodeURIComponent(b.dataset.id)}/status`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: b.dataset.next }) });
+      await load();
+    }));
+  }
+  document.querySelectorAll("[data-otab]").forEach((b) => (b.onclick = () => { otab = b.dataset.otab; renderOrders(); }));
+
   let timer = null;
   async function load() {
     const r = await get("stats");
@@ -242,6 +325,8 @@
     $("err").hidden = r.ok;
     if (!r.ok) { $("err").textContent = r.body.error || "Couldn't load the statistics."; return; }
     render(r.body);
+    const o = await get("orders");
+    if (o.ok) { orders = o.body; renderOrders(); }
   }
   async function showDashboard() {
     const me = await get("me");
