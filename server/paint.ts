@@ -128,8 +128,10 @@ export function artFile(appPath: string) {
     const name = path.basename(appPath).replace(/\.webp$/, "");
     if (!/^[a-z0-9-]+$/.test(name)) return null;
     for (const dir of CATALOG_DIRS) {
-      const file = path.join(dir, `${name}-print.jpg`);
-      if (fs.existsSync(file)) return file;
+      for (const ext of ["webp", "jpg"]) {
+        const file = path.join(dir, `${name}-print.${ext}`);
+        if (fs.existsSync(file)) return file;
+      }
     }
     return null;
   }

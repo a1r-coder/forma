@@ -232,8 +232,29 @@ export const store = {
     const ordered = new Set(
       data.orders.filter((o) => o.status !== "awaiting_payment" && o.status !== "cancelled").map((o) => o.designId),
     );
-    // people's own uploaded pictures stay private
-    return data.designs.filter((d) => ordered.has(d.id) && !d.variants.some((v) => v.own)).slice(0, limit);
+    // On the feed: designs their makers published, plus ordered ones unless the maker took
+    // them off. Uploaded photos only when the owner published them. Newest first.
+    return data.designs
+      .filter((d) => d.published === true || (d.published !== false && ordered.has(d.id) && !d.variants.some((v) => v.own)))
+      .sort((a, b) => (b.publishedAt ?? b.createdAt) - (a.publishedAt ?? a.createdAt))
+      .slice(0, limit);
+  },
+  // Painted designs made before backgrounds were cut out, oldest first.
+  needsCutout() {
+    return data.designs.flatMap((d) => d.variants.filter((v) => v.image?.startsWith("/art/") && !v.cutout && !v.own).map((v) => ({ d, v })));
+  },
+  markCutout(designId: string, key: string) {
+    const v = data.designs.find((x) => x.id === designId)?.variants.find((x) => x.key === key);
+    if (v) (v.cutout = true), save();
+  },
+  // Only the design's maker can put it on the feed or take it off.
+  setPublished(id: string, userId: number, on: boolean) {
+    const d = data.designs.find((x) => x.id === id);
+    if (!d || d.userId !== userId) return null;
+    d.published = on;
+    if (on) d.publishedAt = Date.now();
+    save();
+    return d;
   },
   designsBy(userId: number) {
     return data.designs.filter((d) => d.userId === userId);
