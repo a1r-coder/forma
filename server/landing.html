@@ -79,10 +79,47 @@
   .theatre.open .frame { transform: none; }
   .theatre video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; display: block; }
   .theatre .bar { position: absolute; top: 16px; right: 4vw; display: flex; gap: 10px; }
-  .theatre .bar button { height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 9px; border: 1px solid rgba(255,255,255,.22); border-radius: 999px; background: rgba(255,255,255,.08); color: #fff; font: 500 15px Inter, sans-serif; cursor: pointer; transition: background .2s ease; }
+  .theatre .bar button { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(255,255,255,.22); border-radius: 999px; background: rgba(255,255,255,.08); color: #fff; cursor: pointer; transition: background .2s ease; }
   .theatre .bar button:hover { background: rgba(255,255,255,.18); }
-  .theatre .bar button.x { width: 44px; padding: 0; justify-content: center; }
-  @media (max-width: 640px) { .theatre { padding: 64px 0 0; } .theatre .bar { right: 12px; top: 10px; } .theatre .bar .lbl { display: none; } .theatre .bar button { width: 44px; padding: 0; justify-content: center; } }
+  @media (max-width: 640px) { .theatre { padding: 64px 0 0; } .theatre .bar { right: 12px; top: 10px; } }
+  /* Forma's own controls: a thin scrub line, play, time, sound, full screen. They fade while the film plays. */
+  .frame:fullscreen { width: 100vw; height: 100vh; aspect-ratio: auto; transform: none; }
+  .frame:-webkit-full-screen { width: 100vw; height: 100vh; }
+  .ctl { position: absolute; left: 0; right: 0; bottom: 0; padding: 70px clamp(14px, 2.2vw, 28px) clamp(12px, 1.8vw, 22px); background: linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.55) 55%, rgba(0,0,0,.78)); color: #f5f5f2; font: 500 14px Inter, sans-serif; transition: opacity .35s ease, transform .35s ease; }
+  .frame.idle .ctl { opacity: 0; transform: translateY(8px); pointer-events: none; }
+  .frame.idle { cursor: none; }
+  .scrub { position: relative; height: 22px; display: flex; align-items: center; cursor: pointer; touch-action: none; margin-bottom: 4px; }
+  .scrub .rail { position: absolute; left: 0; right: 0; height: 3px; border-radius: 3px; background: rgba(255,255,255,.2); overflow: hidden; transition: height .18s ease; }
+  .scrub .buf { position: absolute; inset: 0 auto 0 0; width: 0; background: rgba(255,255,255,.28); }
+  .scrub .done { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--accent); }
+  .scrub .knob { position: absolute; left: 0; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.4); transform: scale(0); transition: transform .18s ease; }
+  .scrub .tip { position: absolute; bottom: 24px; left: 0; transform: translateX(-50%); padding: 4px 8px; border-radius: 6px; background: rgba(20,20,20,.9); font: 500 12px ui-monospace, SFMono-Regular, Menlo, monospace; opacity: 0; pointer-events: none; transition: opacity .15s ease; white-space: nowrap; }
+  .scrub:hover .rail, .scrub.drag .rail { height: 5px; }
+  .scrub:hover .knob, .scrub.drag .knob { transform: scale(1); }
+  .scrub:hover .tip, .scrub.drag .tip { opacity: 1; }
+  .ctl .row { display: flex; align-items: center; gap: clamp(8px, 1.4vw, 16px); }
+  .ctl button { flex: none; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border: none; border-radius: 999px; background: transparent; color: inherit; cursor: pointer; transition: background .2s ease, transform .15s ease; }
+  .ctl button:hover { background: rgba(255,255,255,.12); }
+  .ctl button:active { transform: scale(.92); }
+  .ctl button.pp { width: 48px; height: 48px; background: #f5f5f2; color: #0e0f10; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+  .ctl button.pp:hover { background: #fff; }
+  .ctl .time { font: 500 13px ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; color: rgba(245,245,242,.85); white-space: nowrap; }
+  .ctl .time b { font-weight: 500; color: #fff; }
+  .ctl .name { flex: 1; min-width: 0; text-align: center; font-family: "EB Garamond", Georgia, serif; font-style: italic; font-size: 19px; color: rgba(245,245,242,.7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vol { display: flex; align-items: center; }
+  .vol input { width: 0; opacity: 0; margin: 0; accent-color: #f5f5f2; transition: width .2s ease, opacity .2s ease, margin .2s ease; cursor: pointer; }
+  .vol:hover input, .vol:focus-within input { width: 80px; opacity: 1; margin: 0 6px 0 2px; }
+  .flash { position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%; background: rgba(0,0,0,.45); color: #fff; display: flex; align-items: center; justify-content: center; opacity: 0; transform: scale(.8); pointer-events: none; }
+  .flash.go { animation: flash .6s ease; }
+  @keyframes flash { 0% { opacity: 1; transform: scale(.8); } 100% { opacity: 0; transform: scale(1.25); } }
+  @media (max-width: 640px) { .ctl .name, .vol input { display: none; } .ctl { padding-top: 50px; } .ctl button.pp { width: 42px; height: 42px; } }
+  @media (hover: none) { .vol input { display: none; } }
+  /* phones: the picture is small, so the controls sit under it instead of over it, and stay */
+  @media (max-width: 640px) {
+    .theatre:not(.big) .frame:not(:fullscreen) .ctl { top: 100%; bottom: auto; padding: 16px 14px 0; background: none; }
+    .theatre:not(.big) .frame:not(:fullscreen).idle .ctl { opacity: 1; transform: none; pointer-events: auto; }
+    .theatre:not(.big) .frame:not(:fullscreen).idle { cursor: auto; }
+  }
   body.watching { overflow: hidden; }
   /* when a browser refuses real full screen, the player fills the window instead */
   .theatre.big { padding: 0; }
@@ -277,10 +314,28 @@
 </main>
 <div class="theatre" id="theatre" role="dialog" aria-modal="true" aria-label="Her pattern" hidden>
   <div class="bar">
-    <button type="button" id="filmFull"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="lbl" data-t="filmFull">Full screen</span></button>
-    <button type="button" class="x" id="filmClose" data-t-label="filmClose" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <button type="button" id="filmClose" data-t-label="filmClose" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   </div>
-  <div class="frame" id="filmFrame"></div>
+  <div class="frame" id="filmFrame">
+    <div class="flash" id="filmFlash" aria-hidden="true"></div>
+    <div class="ctl" id="filmCtl">
+      <div class="scrub" id="filmScrub" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="74" aria-valuenow="0">
+        <div class="rail"><div class="buf" id="filmBuf"></div><div class="done" id="filmDone"></div></div>
+        <div class="knob" id="filmKnob"></div>
+        <div class="tip" id="filmTip">0:00</div>
+      </div>
+      <div class="row">
+        <button type="button" class="pp" id="filmPP" data-t-label="filmPause" aria-label="Pause"><span class="i-play" hidden><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></span><span class="i-pause"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><rect x="6.5" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.2"/></svg></span></button>
+        <span class="time"><b id="filmNow">0:00</b> / <span id="filmDur">1:14</span></span>
+        <span class="grow" style="flex: 1"></span>
+        <div class="vol">
+          <button type="button" id="filmMute" data-t-label="filmMute" aria-label="Mute"><span class="i-snd"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w1" d="M15.5 9a4 4 0 0 1 0 6"/><path class="w2" d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg></span><span class="i-mute" hidden><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/></svg></span></button>
+          <input type="range" id="filmVol" min="0" max="1" step="0.05" value="1" aria-label="Volume">
+        </div>
+        <button type="button" id="filmFull" data-t-label="filmFull" aria-label="Full screen"><span class="i-fs"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></span><span class="i-exit" hidden><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></span></button>
+      </div>
+    </div>
+  </div>
 </div>
 <footer class="pad">
   <span data-t="foot">Forma · Tashkent, 2026</span>
@@ -290,43 +345,110 @@
 <script>
 (() => {
   // The film: a poster and one big play button. Pressing it opens the film in a
-  // player in the middle of the screen; "Full screen" makes it fill the screen.
+  // player in the middle of the screen, with Forma's own controls.
   (() => {
-    const v = document.getElementById("film"), b = document.getElementById("filmPlay");
-    const box = document.getElementById("theatre"), frame = document.getElementById("filmFrame");
-    const player = v.parentElement, full = document.getElementById("filmFull"), close = document.getElementById("filmClose");
-    let back = null;
+    const $ = (id) => document.getElementById(id);
+    const v = $("film"), b = $("filmPlay"), box = $("theatre"), frame = $("filmFrame"), player = v.parentElement;
+    const pp = $("filmPP"), mute = $("filmMute"), vol = $("filmVol"), full = $("filmFull"), close = $("filmClose");
+    const scrub = $("filmScrub"), done = $("filmDone"), buf = $("filmBuf"), knob = $("filmKnob"), tip = $("filmTip"), flash = $("filmFlash");
+    const fmt = (t) => { t = Math.max(0, Math.floor(t || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+    const show = (el, on) => (el.hidden = !on);
+    let back = null, idle = 0, dragging = false;
+
+    // controls fade out after 2.5 s of stillness while playing
+    const wake = () => {
+      frame.classList.remove("idle");
+      clearTimeout(idle);
+      idle = setTimeout(() => { if (!v.paused && !dragging) frame.classList.add("idle"); }, 2500);
+    };
+    const paint = () => {
+      const d = v.duration || 74, t = v.currentTime, f = (t / d) * 100;
+      done.style.width = f + "%"; knob.style.left = f + "%";
+      $("filmNow").textContent = fmt(t); $("filmDur").textContent = fmt(d);
+      scrub.setAttribute("aria-valuenow", String(Math.floor(t))); scrub.setAttribute("aria-valuemax", String(Math.floor(d)));
+      if (v.buffered.length) buf.style.width = (v.buffered.end(v.buffered.length - 1) / d) * 100 + "%";
+    };
+    const state = () => {
+      show(pp.querySelector(".i-play"), v.paused); show(pp.querySelector(".i-pause"), !v.paused);
+      pp.setAttribute("aria-label", v.paused ? "Play" : "Pause");
+      const quiet = v.muted || v.volume === 0;
+      show(mute.querySelector(".i-snd"), !quiet); show(mute.querySelector(".i-mute"), quiet);
+      vol.value = quiet ? 0 : v.volume;
+      const fs = !!(document.fullscreenElement || document.webkitFullscreenElement) || box.classList.contains("big");
+      show(full.querySelector(".i-fs"), !fs); show(full.querySelector(".i-exit"), fs);
+      wake();
+    };
+    const toggle = () => {
+      v.paused ? v.play().catch(() => {}) : v.pause();
+      flash.innerHTML = (v.paused ? pp.querySelector(".i-pause") : pp.querySelector(".i-play")).innerHTML;
+      flash.classList.remove("go"); void flash.offsetWidth; flash.classList.add("go");
+    };
+    const seekTo = (x) => {
+      const r = scrub.getBoundingClientRect(), f = Math.min(1, Math.max(0, (x - r.left) / r.width));
+      tip.style.left = f * 100 + "%"; tip.textContent = fmt(f * (v.duration || 74));
+      return f * (v.duration || 74);
+    };
+    scrub.addEventListener("pointermove", (e) => { const t = seekTo(e.clientX); if (dragging) { v.currentTime = t; paint(); } });
+    scrub.addEventListener("pointerdown", (e) => { dragging = true; scrub.classList.add("drag"); try { scrub.setPointerCapture(e.pointerId); } catch {} v.currentTime = seekTo(e.clientX); paint(); });
+    const drop = () => { dragging = false; scrub.classList.remove("drag"); wake(); };
+    scrub.addEventListener("pointerup", drop); scrub.addEventListener("pointercancel", drop);
+    scrub.addEventListener("keydown", (e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); v.currentTime += e.key === "ArrowRight" ? 5 : -5; } });
+
+    const fullscreen = () => {
+      if (document.fullscreenElement || document.webkitFullscreenElement) return void (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      if (box.classList.contains("big")) return void (box.classList.remove("big"), state());
+      const fallback = () => { if (!document.fullscreenElement && !document.webkitFullscreenElement) { box.classList.add("big"); state(); } };
+      if (frame.requestFullscreen) { frame.requestFullscreen().catch(fallback); setTimeout(fallback, 700); }
+      else if (frame.webkitRequestFullscreen) frame.webkitRequestFullscreen();
+      else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen(); // iPhone plays full screen in its own player
+      else fallback();
+    };
     const open = () => {
       back = document.activeElement;
-      frame.appendChild(v); // the same video moves into the player, so nothing loads twice
-      v.controls = true;
+      frame.prepend(v); // the same video moves into the player, so nothing loads twice
+      v.controls = false;
       box.hidden = false;
       document.body.classList.add("watching");
       requestAnimationFrame(() => box.classList.add("open"));
       v.play().catch(() => {});
-      full.focus({ preventScroll: true });
+      state(); paint();
+      pp.focus({ preventScroll: true });
     };
     const shut = () => {
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
       v.pause();
       box.classList.remove("open", "big");
       document.body.classList.remove("watching");
-      setTimeout(() => { box.hidden = true; v.controls = false; player.insertBefore(v, b); }, 300);
+      setTimeout(() => { box.hidden = true; player.insertBefore(v, b); }, 300);
       back?.focus?.({ preventScroll: true });
     };
-    const fullscreen = () => {
-      if (document.fullscreenElement || document.webkitFullscreenElement) return (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-      if (box.classList.contains("big")) return box.classList.remove("big");
-      const fallback = () => { if (!document.fullscreenElement && !document.webkitFullscreenElement) box.classList.add("big"); };
-      if (v.requestFullscreen) { v.requestFullscreen().catch(fallback); return setTimeout(fallback, 700); }
-      if (v.webkitRequestFullscreen) return v.webkitRequestFullscreen();
-      if (v.webkitEnterFullscreen) v.webkitEnterFullscreen(); // iPhone
-    };
+
     b.addEventListener("click", open);
+    pp.addEventListener("click", toggle);
+    // when the controls are hidden, the first tap only brings them back
+    let wasIdle = false;
+    frame.addEventListener("pointerdown", () => { wasIdle = getComputedStyle($("filmCtl")).pointerEvents === "none"; wake(); }, true);
+    v.addEventListener("click", () => { if (!wasIdle) toggle(); });
+    v.addEventListener("dblclick", fullscreen);
+    mute.addEventListener("click", () => { if (v.muted || v.volume === 0) { v.muted = false; if (v.volume === 0) v.volume = 1; } else v.muted = true; });
+    vol.addEventListener("input", () => { v.volume = Number(vol.value); v.muted = v.volume === 0; });
     full.addEventListener("click", fullscreen);
     close.addEventListener("click", shut);
+    ["play", "pause", "volumechange", "ended"].forEach((e) => v.addEventListener(e, state));
+    ["timeupdate", "progress", "loadedmetadata", "seeked"].forEach((e) => v.addEventListener(e, paint));
+    document.addEventListener("fullscreenchange", state);
+    document.addEventListener("webkitfullscreenchange", state);
+    frame.addEventListener("pointermove", wake);
     box.addEventListener("click", (e) => { if (e.target === box) shut(); });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !box.hidden && !document.fullscreenElement) shut(); });
+    document.addEventListener("keydown", (e) => {
+      if (box.hidden || e.target === vol) return;
+      if (e.key === "Escape" && !document.fullscreenElement) shut();
+      else if ((e.key === " " || e.key === "k") && e.target !== pp) { e.preventDefault(); toggle(); }
+      else if (e.key === "f") fullscreen();
+      else if (e.key === "m") mute.click();
+      else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && e.target !== scrub) v.currentTime += e.key === "ArrowRight" ? 5 : -5;
+      wake();
+    });
   })();
 
   const T = {
@@ -336,7 +458,7 @@
       lead: "Forma превращает фразу в футболку или худи. Опишите идею в Telegram, выберите один из трёх дизайнов, оплатите через Click или Payme. Типография в Ташкенте напечатает, и завтра всё будет у вашей двери. Навыки дизайна не нужны.",
       plate1: "Таблица I · Футболка, перед · поле икат · Ташкент 2026", plateNote: "Нарисовано Forma по словам<br>«футболка икат, цвета заката».",
       gWords: "слова", gClothes: "одежда",
-      filmH: "Её узор.", filmLen: "Фильм · 1:14", filmPlay: "Смотреть фильм", filmFull: "Во весь экран", filmClose: "Закрыть", filmCap: "Она начала вышивать сюзане в год своей свадьбы. Пятьдесят лет спустя внучка за один вечер превратила его в худи.",
+      filmH: "Её узор.", filmLen: "Фильм · 1:14", filmPlay: "Смотреть фильм", filmFull: "Во весь экран", filmClose: "Закрыть", filmPause: "Пауза", filmMute: "Без звука", filmCap: "Она начала вышивать сюзане в год своей свадьбы. Пятьдесят лет спустя внучка за один вечер превратила его в худи.",
       convH: "Это просто разговор.", convP: "Напишите, что хотите, как рассказали бы другу. Forma ответит тремя дизайнами прямо на вещи. Скажите «сделай узор крупнее» — и она перерисует. Когда понравится, оформите заказ. Вот и всё.",
       cap1: "В худи, которое она описала накануне. Ташкент, золотой час.",
       howH: "Типография напечатает что угодно. Просто большинство не знает, что попросить.",
@@ -357,7 +479,7 @@
       lead: "Forma bir jumlani futbolka yoki xudiga aylantiradi. G'oyangizni Telegramda yozing, uchta dizayndan birini tanlang, Click yoki Payme orqali to'lang. Toshkentdagi bosmaxona chop etadi va ertaga eshigingizda bo'ladi. Dizayn ko'nikmasi shart emas.",
       plate1: "I-jadval · Futbolka, old tomoni · ikat naqshi · Toshkent 2026", plateNote: "Forma «ikat futbolka, quyosh botishi ranglari»<br>so'zlaridan chizgan.",
       gWords: "so'zlar", gClothes: "kiyim",
-      filmH: "Uning naqshi.", filmLen: "Film · 1:14", filmPlay: "Filmni ko'rish", filmFull: "To'liq ekran", filmClose: "Yopish", filmCap: "U so'zanani turmushga chiqqan yili tika boshlagan. Ellik yildan so'ng nevarasi uni bir kechada xudiga aylantirdi.",
+      filmH: "Uning naqshi.", filmLen: "Film · 1:14", filmPlay: "Filmni ko'rish", filmFull: "To'liq ekran", filmClose: "Yopish", filmPause: "Pauza", filmMute: "Ovozsiz", filmCap: "U so'zanani turmushga chiqqan yili tika boshlagan. Ellik yildan so'ng nevarasi uni bir kechada xudiga aylantirdi.",
       convH: "Bu shunchaki suhbat.", convP: "Nima xohlayotganingizni do'stingizga aytgandek yozing. Forma kiyimning o'zida uchta dizayn bilan javob beradi. «Naqshni kattaroq qil» desangiz, qayta chizadi. Yoqqanida buyurtma qilasiz. Bor-yo'g'i shu.",
       cap1: "U bir kun oldin tasvirlagan xudida. Toshkent, oltin soat.",
       howH: "Bosmaxona har narsani chop eta oladi. Ko'pchilik faqat nima so'rashni bilmaydi.",
@@ -375,7 +497,7 @@
   };
   const EN = {};
   document.querySelectorAll("[data-t]").forEach((el) => (EN[el.dataset.t] = el.innerHTML));
-  Object.assign(EN, { som: "so’m", tee: "T-shirt", hoodie: "Hoodie", filmClose: "Close" });
+  Object.assign(EN, { som: "so’m", tee: "T-shirt", hoodie: "Hoodie", filmClose: "Close", filmFull: "Full screen", filmPause: "Pause", filmMute: "Mute" });
   const pick = (c) => (c?.startsWith("ru") ? "ru" : c?.startsWith("uz") ? "uz" : c?.startsWith("en") ? "en" : null);
   let lang = pick(new URLSearchParams(location.search).get("lang")) || pick(localStorage.getItem("forma.lang")) || pick(navigator.language) || "en";
   let prices = null;
