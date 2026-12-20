@@ -72,6 +72,22 @@
   .player .play.gone { opacity: 0; pointer-events: none; transition: opacity .3s ease; }
   .film figcaption { max-width: 760px; }
   @media (max-width: 640px) { .player .play .btn { width: 64px; height: 64px; } .player .play .lbl { display: none; } }
+  /* Watching: the film opens in a player in the middle of the screen, with a full-screen button */
+  .theatre { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 72px 4vw 4vw; background: rgba(0,0,0,.9); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); opacity: 0; pointer-events: none; transition: opacity .3s ease; }
+  .theatre.open { opacity: 1; pointer-events: auto; }
+  .theatre .frame { position: relative; width: min(100%, calc((100vh - 140px) * 16 / 9)); aspect-ratio: 16 / 9; background: #000; box-shadow: 0 40px 120px rgba(0,0,0,.6); transform: scale(.94); transition: transform .4s cubic-bezier(.2,.8,.2,1); }
+  .theatre.open .frame { transform: none; }
+  .theatre video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; display: block; }
+  .theatre .bar { position: absolute; top: 16px; right: 4vw; display: flex; gap: 10px; }
+  .theatre .bar button { height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 9px; border: 1px solid rgba(255,255,255,.22); border-radius: 999px; background: rgba(255,255,255,.08); color: #fff; font: 500 15px Inter, sans-serif; cursor: pointer; transition: background .2s ease; }
+  .theatre .bar button:hover { background: rgba(255,255,255,.18); }
+  .theatre .bar button.x { width: 44px; padding: 0; justify-content: center; }
+  @media (max-width: 640px) { .theatre { padding: 64px 0 0; } .theatre .bar { right: 12px; top: 10px; } .theatre .bar .lbl { display: none; } .theatre .bar button { width: 44px; padding: 0; justify-content: center; } }
+  body.watching { overflow: hidden; }
+  /* when a browser refuses real full screen, the player fills the window instead */
+  .theatre.big { padding: 0; }
+  .theatre.big .frame { width: 100vw; height: 100vh; aspect-ratio: auto; box-shadow: none; }
+  .theatre.big .bar { z-index: 2; }
 
   /* Light section */
   .light { background: var(--paper); color: var(--paper-ink); padding-top: clamp(60px, 8vw, 110px); padding-bottom: clamp(70px, 9vw, 120px); }
@@ -259,6 +275,13 @@
     </div>
   </section>
 </main>
+<div class="theatre" id="theatre" role="dialog" aria-modal="true" aria-label="Her pattern" hidden>
+  <div class="bar">
+    <button type="button" id="filmFull"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="lbl" data-t="filmFull">Full screen</span></button>
+    <button type="button" class="x" id="filmClose" data-t-label="filmClose" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div class="frame" id="filmFrame"></div>
+</div>
 <footer class="pad">
   <span data-t="foot">Forma · Tashkent, 2026</span>
   <span data-t="foot2">Designed by AI · printed by people</span>
@@ -266,12 +289,44 @@
 
 <script>
 (() => {
-  // The film: a poster and one big play button, then the normal controls.
+  // The film: a poster and one big play button. Pressing it opens the film in a
+  // player in the middle of the screen; "Full screen" makes it fill the screen.
   (() => {
     const v = document.getElementById("film"), b = document.getElementById("filmPlay");
-    const start = () => { b.classList.add("gone"); v.controls = true; };
-    b.addEventListener("click", () => { start(); v.play(); });
-    v.addEventListener("play", start);
+    const box = document.getElementById("theatre"), frame = document.getElementById("filmFrame");
+    const player = v.parentElement, full = document.getElementById("filmFull"), close = document.getElementById("filmClose");
+    let back = null;
+    const open = () => {
+      back = document.activeElement;
+      frame.appendChild(v); // the same video moves into the player, so nothing loads twice
+      v.controls = true;
+      box.hidden = false;
+      document.body.classList.add("watching");
+      requestAnimationFrame(() => box.classList.add("open"));
+      v.play().catch(() => {});
+      full.focus({ preventScroll: true });
+    };
+    const shut = () => {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      v.pause();
+      box.classList.remove("open", "big");
+      document.body.classList.remove("watching");
+      setTimeout(() => { box.hidden = true; v.controls = false; player.insertBefore(v, b); }, 300);
+      back?.focus?.({ preventScroll: true });
+    };
+    const fullscreen = () => {
+      if (document.fullscreenElement || document.webkitFullscreenElement) return (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      if (box.classList.contains("big")) return box.classList.remove("big");
+      const fallback = () => { if (!document.fullscreenElement && !document.webkitFullscreenElement) box.classList.add("big"); };
+      if (v.requestFullscreen) { v.requestFullscreen().catch(fallback); return setTimeout(fallback, 700); }
+      if (v.webkitRequestFullscreen) return v.webkitRequestFullscreen();
+      if (v.webkitEnterFullscreen) v.webkitEnterFullscreen(); // iPhone
+    };
+    b.addEventListener("click", open);
+    full.addEventListener("click", fullscreen);
+    close.addEventListener("click", shut);
+    box.addEventListener("click", (e) => { if (e.target === box) shut(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !box.hidden && !document.fullscreenElement) shut(); });
   })();
 
   const T = {
@@ -281,7 +336,7 @@
       lead: "Forma превращает фразу в футболку или худи. Опишите идею в Telegram, выберите один из трёх дизайнов, оплатите через Click или Payme. Типография в Ташкенте напечатает, и завтра всё будет у вашей двери. Навыки дизайна не нужны.",
       plate1: "Таблица I · Футболка, перед · поле икат · Ташкент 2026", plateNote: "Нарисовано Forma по словам<br>«футболка икат, цвета заката».",
       gWords: "слова", gClothes: "одежда",
-      filmH: "Её узор.", filmLen: "Фильм · 1:14", filmPlay: "Смотреть фильм", filmCap: "Она начала вышивать сюзане в год своей свадьбы. Пятьдесят лет спустя внучка за один вечер превратила его в худи.",
+      filmH: "Её узор.", filmLen: "Фильм · 1:14", filmPlay: "Смотреть фильм", filmFull: "Во весь экран", filmClose: "Закрыть", filmCap: "Она начала вышивать сюзане в год своей свадьбы. Пятьдесят лет спустя внучка за один вечер превратила его в худи.",
       convH: "Это просто разговор.", convP: "Напишите, что хотите, как рассказали бы другу. Forma ответит тремя дизайнами прямо на вещи. Скажите «сделай узор крупнее» — и она перерисует. Когда понравится, оформите заказ. Вот и всё.",
       cap1: "В худи, которое она описала накануне. Ташкент, золотой час.",
       howH: "Типография напечатает что угодно. Просто большинство не знает, что попросить.",
@@ -302,7 +357,7 @@
       lead: "Forma bir jumlani futbolka yoki xudiga aylantiradi. G'oyangizni Telegramda yozing, uchta dizayndan birini tanlang, Click yoki Payme orqali to'lang. Toshkentdagi bosmaxona chop etadi va ertaga eshigingizda bo'ladi. Dizayn ko'nikmasi shart emas.",
       plate1: "I-jadval · Futbolka, old tomoni · ikat naqshi · Toshkent 2026", plateNote: "Forma «ikat futbolka, quyosh botishi ranglari»<br>so'zlaridan chizgan.",
       gWords: "so'zlar", gClothes: "kiyim",
-      filmH: "Uning naqshi.", filmLen: "Film · 1:14", filmPlay: "Filmni ko'rish", filmCap: "U so'zanani turmushga chiqqan yili tika boshlagan. Ellik yildan so'ng nevarasi uni bir kechada xudiga aylantirdi.",
+      filmH: "Uning naqshi.", filmLen: "Film · 1:14", filmPlay: "Filmni ko'rish", filmFull: "To'liq ekran", filmClose: "Yopish", filmCap: "U so'zanani turmushga chiqqan yili tika boshlagan. Ellik yildan so'ng nevarasi uni bir kechada xudiga aylantirdi.",
       convH: "Bu shunchaki suhbat.", convP: "Nima xohlayotganingizni do'stingizga aytgandek yozing. Forma kiyimning o'zida uchta dizayn bilan javob beradi. «Naqshni kattaroq qil» desangiz, qayta chizadi. Yoqqanida buyurtma qilasiz. Bor-yo'g'i shu.",
       cap1: "U bir kun oldin tasvirlagan xudida. Toshkent, oltin soat.",
       howH: "Bosmaxona har narsani chop eta oladi. Ko'pchilik faqat nima so'rashni bilmaydi.",
@@ -320,7 +375,7 @@
   };
   const EN = {};
   document.querySelectorAll("[data-t]").forEach((el) => (EN[el.dataset.t] = el.innerHTML));
-  Object.assign(EN, { som: "so’m", tee: "T-shirt", hoodie: "Hoodie" });
+  Object.assign(EN, { som: "so’m", tee: "T-shirt", hoodie: "Hoodie", filmClose: "Close" });
   const pick = (c) => (c?.startsWith("ru") ? "ru" : c?.startsWith("uz") ? "uz" : c?.startsWith("en") ? "en" : null);
   let lang = pick(new URLSearchParams(location.search).get("lang")) || pick(localStorage.getItem("forma.lang")) || pick(navigator.language) || "en";
   let prices = null;
@@ -331,6 +386,7 @@
     const d = lang === "en" ? EN : { ...EN, ...T[lang] };
     document.documentElement.lang = lang;
     document.querySelectorAll("[data-t]").forEach((el) => (el.innerHTML = d[el.dataset.t] ?? el.innerHTML));
+    document.querySelectorAll("[data-t-label]").forEach((el) => el.setAttribute("aria-label", d[el.dataset.tLabel] ?? el.getAttribute("aria-label")));
     document.querySelectorAll(".langs button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
     const p = prices ?? { tee: 150000, hoodie: 250000 };
     document.getElementById("pTee").textContent = priceText(p.tee, d);
