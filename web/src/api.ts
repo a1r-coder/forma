@@ -29,6 +29,8 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
+export type Question = { ask: boolean; question: string; options: { label: string; detail: string }[] };
+
 export const api = {
   hello: () => call<{ ok: boolean }>("/hello", { method: "POST" }),
   me: () => call<{ user: { first_name?: string }; prices: { tee: number; hoodie: number }; plan: PlanInfo; allowance: Allowance; demoPayments: boolean; improve?: boolean }>("/me"),
@@ -44,13 +46,16 @@ export const api = {
   stopDesign: (runId: string) => call<{ ok: boolean }>("/designs/stop", { method: "POST", body: JSON.stringify({ runId }) }),
   improvePrompt: (prompt: string, product: "tee" | "hoodie", style?: string) =>
     call<{ prompt: string }>("/prompt/improve", { method: "POST", body: JSON.stringify({ prompt, product, style }) }),
-  createDesignRun: (prompt: string, product: "tee" | "hoodie", prefs: { color?: string; placement?: string; style?: string } | undefined, runId: string, signal: AbortSignal) =>
+  createDesignRun: (prompt: string, product: "tee" | "hoodie", prefs: { color?: string; placement?: string; style?: string; direction?: string } | undefined, runId: string, signal: AbortSignal) =>
     call<Design>("/designs", { method: "POST", body: JSON.stringify({ prompt, product, ...prefs }), headers: { "x-run-id": runId }, signal }),
   createDesign: (prompt: string, product: "tee" | "hoodie", prefs?: { color?: string; placement?: string }) =>
     call<Design>("/designs", { method: "POST", body: JSON.stringify({ prompt, product, ...prefs }) }),
   // The person's own picture becomes a design (free; no AI is used).
   uploadDesign: (file: File, product: "tee" | "hoodie", color?: string) =>
     call<Design>(`/designs/upload?product=${product}${color ? `&color=${encodeURIComponent(color)}` : ""}`, { method: "POST", body: file, headers: { "content-type": file.type } }),
+  // The designer's question before painting (free): three answers to tap, or none.
+  askQuestion: (prompt: string, product: "tee" | "hoodie", color?: string) =>
+    call<Question>("/designs/ask", { method: "POST", body: JSON.stringify({ prompt, product, ...(color ? { color } : {}) }) }),
   saved: () => call<Design[]>("/saved"),
   setSaved: (id: string, on: boolean) => call<{ ids: string[] }>(`/saved/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ on }) }),
   chats: () => call<ChatWithDesigns[]>("/chats"),

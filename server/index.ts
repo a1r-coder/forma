@@ -7,7 +7,7 @@ import { z } from "zod";
 import { planOpen, config, demoPayments, orderRequests } from "./config.ts";
 import { store } from "./store.ts";
 import { requireUser } from "./auth.ts";
-import { generateDesigns, improvePrompt, DesignError, claudeWorks, checkClaude } from "./ai.ts";
+import { generateDesigns, improvePrompt, askQuestion, DesignError, claudeWorks, checkClaude } from "./ai.ts";
 import { adminRouter } from "./admin.ts";
 import { shopRouter } from "./shop.ts";
 import { ART_DIR, checkPainting, saveUpload, UploadError } from "./paint.ts";
@@ -86,6 +86,7 @@ const CreateDesign = z.object({
   color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
   placement: z.enum(["chest", "sleeves", "hem"]).optional(),
   style: z.enum(["vector", "painted"]).optional(),
+  direction: z.string().trim().max(300).optional(), // the answer to the designer's question
 });
 // Designs being made right now, so Stop can cancel them: "<user id>:<run id>".
 const running = new Map<string, AbortController>();
@@ -103,7 +104,7 @@ api.post("/designs", async (req, res) => {
   running.set(run, stop);
   res.on("close", () => (running.delete(run), !res.writableFinished && stop.abort()));
   try {
-    const out = await generateDesigns(body.data.prompt, body.data.product, { color: body.data.color, placement: body.data.placement, style: body.data.style }, store.userLang(req.user!.id), stop.signal);
+    const out = await generateDesigns(body.data.prompt, body.data.product, { color: body.data.color, placement: body.data.placement, style: body.data.style, direction: body.data.direction }, store.userLang(req.user!.id), stop.signal);
     if (stop.signal.aborted) throw new Error("stopped");
     const design: Design = {
       id: crypto.randomUUID().slice(0, 8),
@@ -163,6 +164,26 @@ api.post("/designs/upload", express.raw({ type: ["image/png", "image/jpeg", "ima
 api.use("/designs/upload", (err: { type?: string }, _req: express.Request, res: express.Response, next: express.NextFunction) => {
   if (err?.type === "entity.too.large") return res.status(413).json({ error: "This picture is too big. Use one under 15 MB." });
   next(err);
+});
+
+// Before painting: the designer may ask one question about what the person really
+// wants, with three answers to tap. Free (nothing is painted), limited per hour.
+const asking = new Map<number, number[]>();
+const Ask = z.object({ prompt: z.string().trim().min(3).max(400), product: z.enum(["tee", "hoodie"]), color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional() });
+api.post("/designs/ask", async (req, res) => {
+  const body = Ask.safeParse(req.body);
+  if (!body.success) return res.json({ ask: false, question: "", options: [] });
+  const now = Date.now();
+  const list = (asking.get(req.user!.id) ?? []).filter((t) => now - t < 3600_000);
+  if (list.length >= 40) return res.json({ ask: false, question: "", options: [] });
+  asking.set(req.user!.id, [...list, now]);
+  const stop = new AbortController();
+  res.on("close", () => !res.writableFinished && stop.abort());
+  try {
+    res.json(await askQuestion(body.data.prompt, body.data.product, body.data.color, store.userLang(req.user!.id), stop.signal));
+  } catch {
+    if (!res.headersSent) res.json({ ask: false, question: "", options: [] });
+  }
 });
 
 api.post("/designs/stop", (req, res) => {

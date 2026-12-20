@@ -206,8 +206,8 @@ export function Mockup({ product, variant, label, side = "front", prints }: { pr
           {place === "hem" && <rect {...full} fill={`url(#p${id})`} clipPath={`url(#h${id})`} />}
         </g>
         {/* painted art blends with the fabric itself, so it sits outside the group above */}
-        {prints && variant.image && prints.filter((p) => spotDef(product, p.spot).side === side).map((p) => <image key={p.spot} href={art} x={p.x - p.w / 2} y={p.y - p.w / 2} width={p.w} height={p.w} preserveAspectRatio="xMidYMid meet" filter={`url(#d${id})`} style={{ mixBlendMode: variant.own ? "normal" : paintBlend(variant.garmentColor) }} />)}
-        {!prints && place === "chest" && !back && variant.image && ((b) => <image href={art} x={b.x} y={b.y} width={b.w} height={b.h} preserveAspectRatio="xMidYMid meet" filter={`url(#d${id})`} style={{ mixBlendMode: variant.own ? "normal" : paintBlend(variant.garmentColor) }} />)(printBox(product, true))}
+        {prints && variant.image && prints.filter((p) => spotDef(product, p.spot).side === side).map((p) => <image key={p.spot} href={art} x={p.x - p.w / 2} y={p.y - p.w / 2} width={p.w} height={p.w} preserveAspectRatio="xMidYMid meet" filter={`url(#d${id})`} style={{ mixBlendMode: variant.own || variant.cutout ? "normal" : paintBlend(variant.garmentColor) }} />)}
+        {!prints && place === "chest" && !back && variant.image && ((b) => <image href={art} x={b.x} y={b.y} width={b.w} height={b.h} preserveAspectRatio="xMidYMid meet" filter={`url(#d${id})`} style={{ mixBlendMode: variant.own || variant.cutout ? "normal" : paintBlend(variant.garmentColor) }} />)(printBox(product, true))}
         <image href={photo} {...full} style={{ mixBlendMode: "multiply" }} filter={dark ? `url(#g${id})` : undefined} />
       </g>
     </svg>

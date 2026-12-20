@@ -5,7 +5,7 @@ import { tg, haptic, shareLink } from "./tg";
 import { Icon, Badge, Mockup, bgFor, blankName, placementLabel } from "./ui";
 import { usePrints, printsSummary, tp } from "./placer";
 import { SaveButton, tf } from "./flow";
-import type { OrderDraft, ChatWithDesigns } from "./api";
+import type { OrderDraft, ChatWithDesigns, Question } from "./api";
 import { SIZES, STATUS_STEPS, type Allowance, type Design, type Placement, type Product, type Size, type Variant } from "../../shared/types";
 import { Sheet, toast } from "./overlay";
 import { openZoom, zt } from "./zoom";
@@ -31,6 +31,7 @@ export interface Prefs {
   color?: string;
   placement?: Placement;
   style?: "vector" | "painted"; // vector: clean prints by Claude; painted: Higgsfield paints them
+  direction?: string; // the answer to the designer's question
 }
 
 export type Rect = { top: number; left: number; width: number; height: number };
@@ -566,7 +567,7 @@ const PLACEMENTS: { key: Placement | undefined; label: string; hint: string }[] 
 
 type Msg =
   | { id: number; role: "user"; text: string }
-  | { id: number; role: "ai"; status: "working" | "done" | "error"; step: number; design?: Design; error?: string; code?: string; upload?: File; request: { prompt: string; product: Product; prefs: Prefs } };
+  | { id: number; role: "ai"; status: "asking" | "question" | "working" | "done" | "error"; step: number; design?: Design; error?: string; code?: string; upload?: File; question?: Question; answered?: string; request: { prompt: string; product: Product; prefs: Prefs } };
 let msgId = 1;
 const CHAT_STEPS = ["Reading your idea", "Writing the brief", "Drawing 3 versions", "Checking print size and colours"];
 
@@ -614,7 +615,9 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
   }, [chats.data]);
   const ref = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
-  const busy = msgs.some((m) => m.role === "ai" && m.status === "working");
+  const busy = msgs.some((m) => m.role === "ai" && (m.status === "working" || m.status === "asking"));
+  // the designer's question waiting for an answer: tap one, type your own, or skip
+  const waiting = [...msgs].reverse().find((m): m is Extract<Msg, { role: "ai" }> => m.role === "ai" && m.status === "question");
   const lastDesign = [...msgs].reverse().find((m): m is Extract<Msg, { role: "ai" }> => m.role === "ai" && !!m.design)?.design;
   // an uploaded picture can't be redrawn, so a message after it starts a new design
   const refine = lastDesign && !lastDesign.variants.some((v) => v.own) ? lastDesign : undefined;
@@ -639,7 +642,7 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
   // The design being drawn now, so Stop can cancel it.
   const current = useRef<{ aiId: number; runId: string; ctl: AbortController } | null>(null);
   const run = (req: { prompt: string; product: Product; prefs: Prefs }, aiId: number) => {
-    const timers = [1500, 6000, 30000].map((t, i) => setTimeout(() => update(aiId, { step: i + 1 }), t));
+    const timers = [1500, 8000, 45000, 80000].map((t, i) => setTimeout(() => update(aiId, { step: i + 1 }), t));
     const ctl = new AbortController();
     const runId = Math.random().toString(36).slice(2, 12);
     current.current = { aiId, runId, ctl };
@@ -702,15 +705,37 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
     if (busy) return toast(t("Still drawing the last one"));
     if (left === 0) return nav.present({ name: "plan" });
     haptic();
+    if (waiting) return answer(waiting, text, text); // typed their own answer to the question
     // a follow-up refines the last design; the first message starts a new one
     const req = refine
       ? { prompt: `${refine.prompt}. Change: ${text}`, product: refine.product, prefs }
       : { prompt: text, product, prefs };
     const user: Msg = { id: msgId++, role: "user", text };
-    const ai: Msg = { id: msgId++, role: "ai", status: "working", step: 0, request: req };
+    // A new idea: the designer may first ask one question about what they really want.
+    const ai: Msg = { id: msgId++, role: "ai", status: refine ? "working" : "asking", step: 0, request: req };
     setMsgs((all) => [...all, user, ai]);
     persist([{ role: "user", text }]);
     before.current = null;
+    setPrompt("");
+    if (refine) return run(req, ai.id);
+    api.askQuestion(text, req.product, prefs.color)
+      .catch(() => ({ ask: false, question: "", options: [] }))
+      .then((q) => {
+        if (q.ask) return (haptic(), update(ai.id, { status: "question", question: q }));
+        update(ai.id, { status: "working" });
+        run(req, ai.id);
+      });
+  };
+  // The answer: a tapped option, their own words, or "Just paint it" (no direction).
+  const answer = (q: Extract<Msg, { role: "ai" }>, label: string | null, direction?: string) => {
+    if (left === 0) return nav.present({ name: "plan" });
+    haptic();
+    update(q.id, { status: "done", answered: label ?? t("Just paint it") });
+    const req = { ...q.request, prefs: { ...q.request.prefs, ...(direction ? { direction } : {}) } };
+    const ai: Msg = { id: msgId++, role: "ai", status: "working", step: 0, request: req };
+    const user: Msg[] = label ? [{ id: msgId++, role: "user", text: label }] : [];
+    setMsgs((all) => [...all, ...user, ai]);
+    if (label) persist([{ role: "user", text: label }]);
     setPrompt("");
     run(req, ai.id);
   };
@@ -761,7 +786,7 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
 
       {chatting && (
         <div className="col" style={{ gap: 18, marginTop: 20 }} role="log" aria-live="polite">
-          {msgs.map((m) => (m.role === "user" ? <UserMsg key={m.id} text={m.text} /> : <AiReply key={m.id} m={m} nav={nav} onRetry={() => (left === 0 && !m.upload ? nav.present({ name: "plan" }) : retry(m))} />))}
+          {msgs.map((m) => (m.role === "user" ? <UserMsg key={m.id} text={m.text} /> : <AiReply key={m.id} m={m} nav={nav} onAnswer={(label, direction) => answer(m, label, direction)} onRetry={() => (left === 0 && !m.upload ? nav.present({ name: "plan" }) : retry(m))} />))}
           <div ref={end} />
         </div>
       )}
@@ -773,7 +798,7 @@ export function Create({ nav, prompt: p0 = "", product: pr0 = "hoodie" }: { nav:
         <label htmlFor="prompt" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{chatting ? t("Ask for a change") : t("Describe your design")}</label>
         <textarea id="prompt" ref={ref} rows={chatting ? 1 : 2} value={prompt} maxLength={400} enterKeyHint="send"
           onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), send())}
-          onChange={(e) => setPrompt(e.target.value)} placeholder={refine ? t("Ask for a change, e.g. smaller tiles") : t("Describe your design")} style={{ width: "100%", border: "none", resize: "none", lineHeight: 1.35, background: "transparent", padding: 0, outline: "none", color: "var(--ink)" }} />
+          onChange={(e) => setPrompt(e.target.value)} placeholder={waiting ? t("Or type your own answer") : refine ? t("Ask for a change, e.g. smaller tiles") : t("Describe your design")} style={{ width: "100%", border: "none", resize: "none", lineHeight: 1.35, background: "transparent", padding: 0, outline: "none", color: "var(--ink)" }} />
         <div className="row" style={{ marginTop: 10, gap: 6 }}>
           <button className="pill" style={{ height: 36 }} aria-label={t("Design options")} onClick={() => (ref.current?.blur(), setOptions(true))}>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
@@ -889,7 +914,7 @@ function Whimsy({ step }: { step: string }) {
 }
 
 // One reply from Forma: steps while drawing, then the three designs.
-function AiReply({ m, nav, onRetry }: { m: Extract<Msg, { role: "ai" }>; nav: Nav; onRetry: () => void }) {
+function AiReply({ m, nav, onRetry, onAnswer }: { m: Extract<Msg, { role: "ai" }>; nav: Nav; onRetry: () => void; onAnswer: (label: string | null, direction?: string) => void }) {
   const [sel, setSel] = useState<Variant["key"]>("A");
   const head = (
     <div className="row" style={{ gap: 8 }}>
@@ -906,11 +931,50 @@ function AiReply({ m, nav, onRetry }: { m: Extract<Msg, { role: "ai" }>; nav: Na
       </div>
     );
   }
-  if (m.status === "working") {
+  if (m.status === "asking") {
     return (
       <div className="col msg-in" style={{ gap: 10 }}>
         {head}
-        <Whimsy step={m.request.prefs.style === "painted" ? t(m.step < 1 ? "Reading your idea" : "Painting your picture") : CHAT_STEPS[Math.min(m.step, CHAT_STEPS.length - 1)]} />
+        <Whimsy step={t("Thinking about your idea")} />
+      </div>
+    );
+  }
+  // The designer's question, with three answers to tap (or type your own, or skip).
+  if (m.question && (m.status === "question" || m.answered)) {
+    const q = m.question;
+    const live = m.status === "question";
+    return (
+      <div className="col msg-in" style={{ gap: 10 }}>
+        {head}
+        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, fontWeight: 500 }}>{q.question}</p>
+        <div className="col" style={{ gap: 8 }}>
+          {q.options.map((o) => {
+            const picked = m.answered === o.label;
+            return (
+              <button key={o.label} className="choice" disabled={!live} aria-pressed={picked} onClick={() => onAnswer(o.label, `${o.label}: ${o.detail}`)}
+                style={{ opacity: live || picked ? 1 : 0.45 }}>
+                <span style={{ fontWeight: 600, fontSize: 15 }}>{o.label}</span>
+                {o.detail && <span className="small muted" style={{ lineHeight: 1.35 }}>{o.detail}</span>}
+              </button>
+            );
+          })}
+        </div>
+        {live
+          ? <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              <button className="pill" style={{ height: 38 }} onClick={() => onAnswer(null)}><Icon name="ai" size={15} stroke={2} />{t("Just paint it")}</button>
+              <span className="small muted">{t("or type your own answer")}</span>
+            </div>
+          : m.answered === t("Just paint it") && <span className="small muted">{t("Just paint it")}</span>}
+      </div>
+    );
+  }
+  if (m.status === "working") {
+    const painted = m.request.prefs.style === "painted";
+    const PAINT_STEPS = ["Reading your idea", "Writing the brief", "Painting your picture", "Checking it on the garment", "Polishing it for print"];
+    return (
+      <div className="col msg-in" style={{ gap: 10 }}>
+        {head}
+        <Whimsy step={painted ? t(PAINT_STEPS[Math.min(m.step, PAINT_STEPS.length - 1)]) : CHAT_STEPS[Math.min(m.step, CHAT_STEPS.length - 1)]} />
         <div className="row" style={{ gap: 8 }}>{(m.request.prefs.style === "painted" ? [0] : [0, 1, 2]).map((i) => <div key={i} className="shimmer grow" style={{ height: 120, borderRadius: 18, animationDelay: `${i * 150}ms` }} />)}</div>
       </div>
     );

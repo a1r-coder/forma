@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { sanitizeSvg } from "./svg.ts";
 import { paint, paintingOn } from "./paint.ts";
+import { makePrintReady, onGarment, type PrintCheck } from "./printready.ts";
 import type { Product, Variant } from "../shared/types.ts";
 
 const client = new Anthropic();
@@ -118,7 +119,7 @@ const LANGUAGE: Record<string, string> = { ru: "Russian", uz: "Uzbek in Latin sc
 // "vector": Claude draws clean SVG prints (and paints only when asked).
 // "painted": Higgsfield paints three versions straight from the words, no Claude needed.
 export type DesignStyle = "vector" | "painted";
-type Prefs = { color?: string; placement?: string; style?: DesignStyle };
+type Prefs = { color?: string; placement?: string; style?: DesignStyle; direction?: string };
 
 // signal: aborted when the person presses Stop; every AI call stops with it.
 export async function generateDesigns(prompt: string, product: Product, prefs: Prefs = {}, lang?: string, signal?: AbortSignal) {
@@ -126,7 +127,7 @@ export async function generateDesigns(prompt: string, product: Product, prefs: P
   // quoted words correctly ("Ikki muhandis", "Toshkent" tested), as long as the prompt
   // spells them out, so the exact words go into the prompt.
   const words = letteringIn(prompt);
-  if (paintingOn()) return paintedDesigns(prompt, product, prefs, signal, words);
+  if (paintingOn()) return paintedDesigns(prompt, product, prefs, signal, words, lang);
   // Only without a Higgsfield key: Claude draws vector designs.
   return claudeDesigns(prompt, product, prefs, lang, signal, words);
 }
@@ -163,17 +164,18 @@ Write in English, one paragraph of 60 to 120 words, with no preamble, quotes or 
 - Print rules, always: on a completely flat solid background in the exact colour given, with nothing else around the artwork; no garment, mockup, model, frame, border, watermark or signature; no text or letters unless the customer asked for words, and then the exact words in quotes.
 No brand logos or characters owned by others: describe an original design in the same spirit instead.`;
 
-async function artPrompt(idea: string, item: string, garment: string, bg: string, signal?: AbortSignal) {
+async function artPrompt(idea: string, item: string, garment: string, bg: string, signal?: AbortSignal, direction?: string) {
   if (!claudeUp) throw new Error("Claude is unavailable"); // skip straight to the plain prompt
+  // High effort: this brief decides everything the painter does, so it is worth the thinking.
   const response = await client.beta.messages.create(
     {
       model: "claude-opus-5-5",
-      max_tokens: 800,
+      max_tokens: 12000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      output_config: { effort: "low" },
+      output_config: { effort: "high" },
       system: ART_DIRECTOR,
-      messages: [{ role: "user", content: `Garment: ${item}, colour ${garment}\nBackground colour for the artwork: ${bg}\nCustomer's idea: ${idea}` }],
+      messages: [{ role: "user", content: `Garment: ${item}, colour ${garment}\nBackground colour for the artwork: ${bg}\nCustomer's idea: ${idea}${direction ? `\nThe direction they chose when asked: ${direction}` : ""}` }],
     },
     { signal },
   );
@@ -183,10 +185,12 @@ async function artPrompt(idea: string, item: string, garment: string, bg: string
   return text.slice(0, 2000);
 }
 
-// One picture painted by Higgsfield per request: each painting costs API credit, so a
-// request makes exactly one and counts as one design. It sits on pure black (dark
-// blanks) or pure white (light blanks) so it blends into the fabric.
-async function paintedDesigns(prompt: string, product: Product, prefs: Prefs, signal?: AbortSignal, words: string[] | boolean = false) {
+// One design per request, made the way a designer works: write the brief, paint it,
+// make it print-ready, look at it critically on the garment, and if it isn't good
+// enough, fix the brief and paint it once more (at most two paintings), keeping
+// whichever the critic rates higher. The person sees one design and it counts as one.
+async function paintedDesigns(prompt: string, product: Product, prefs: Prefs, signal?: AbortSignal, words: string[] | boolean = false, lang?: string) {
+  const started = Date.now();
   const color = prefs.color ?? BLANKS.black;
   const dark = lum(color) < 128;
   const item = product === "hoodie" ? "hoodie" : "T-shirt";
@@ -197,22 +201,173 @@ async function paintedDesigns(prompt: string, product: Product, prefs: Prefs, si
     : words
       ? " Include the words the description asks for, spelled exactly, large, clean and legible. No other text."
       : " No text or letters.";
-  const plain = `Print artwork for a ${item}: ${prompt}.${lettering} Square, centred composition filling most of the square, on a completely flat pure ${bg} background with nothing else around it. No T-shirt, no mockup, no person wearing it, no frame, no border, no watermark.`;
-  let image: string;
+  const idea = prefs.direction ? `${prompt}. Direction: ${prefs.direction}` : prompt;
+  const plain = `Print artwork for a ${item}: ${idea}.${lettering} Square, centred composition filling most of the square, on a completely flat pure ${bg} background with nothing else around it. No T-shirt, no mockup, no person wearing it, no frame, no border, no watermark.`;
+  const printRules = ` Square, centred, on a completely flat pure ${bg} background with nothing else around it.`;
+
+  // Paint one picture and make it print-ready.
+  const make = async (brief: string) => {
+    const image = await paint(brief, 150_000, signal);
+    const check = await makePrintReady(image, color).catch((e) => (console.error("print-ready", (e as Error).message), null));
+    return { image, brief, check };
+  };
+
+  let best: { image: string; brief: string; check: PrintCheck | null; review?: Review };
   try {
-    // Claude's art-direction brief when it's available; otherwise the plain prompt, which Grok handles well.
-    const brief = await artPrompt(prompt, item, color, bg, signal).then((b) => b + (Array.isArray(words) ? lettering : "")).catch((e) => (signal?.aborted ? Promise.reject(e) : plain));
-    image = await paint(brief, 150_000, signal);
+    const brief = await artPrompt(prompt, item, color, bg, signal, prefs.direction).then((b) => b + (Array.isArray(words) ? lettering : "")).catch((e) => (signal?.aborted ? Promise.reject(e) : plain));
+    best = await make(brief);
   } catch (e) {
     if (signal?.aborted) throw e;
     console.error("paint", (e as Error).message);
     throw new DesignError("Painting didn't work this time. Please try again.");
   }
+
+  // The critic. Skipped quietly if Claude is unavailable; the first painting is kept.
+  best.review = await critique(best.image, best.check, { idea, words, item, color, lang }, signal).catch((e) => {
+    if (signal?.aborted) throw e;
+    console.warn("critic", (e as Error).message.slice(0, 160));
+    return undefined;
+  });
+  if (best.review && !best.review.pass && best.review.betterPrompt && Date.now() - started < 140_000) {
+    try {
+      const second = await make(best.review.betterPrompt + (Array.isArray(words) ? lettering : "") + printRules);
+      const review = await critique(second.image, second.check, { idea, words, item, color, lang }, signal).catch(() => undefined);
+      console.log(`critic: first ${best.review.score}/10, second ${review?.score ?? "?"}/10`);
+      if (review && review.score >= best.review.score) best = { ...second, review };
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      console.warn("repaint", (e as Error).message.slice(0, 160)); // keep the first one
+    }
+  }
+
+  const note = best.review?.note || "Painted from your words.";
   const variants: Variant[] = [
-    { key: "A", name: "Painted", description: "Painted from your words.", garmentColor: color, inkColors: [], svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"></svg>', image, placement: "chest" },
+    { key: "A", name: "Painted", description: note, garmentColor: color, inkColors: [], svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"></svg>', image: best.image, placement: "chest", ...(best.check?.cutout ? { cutout: true } : {}) },
   ];
   const motif = Array.isArray(words) ? words.join(" · ").slice(0, 40) : prompt.split(/\s+/).slice(0, 3).join(" ");
-  return { brief: { palette: "Full colour", motif, print: "DTF · full colour" }, variants };
+  return { brief: { palette: "Full colour", motif, print: best.check?.cutout ? "DTF · print-ready" : "DTF · full colour" }, variants };
+}
+
+// The critic: Claude looks at the finished artwork on the garment colour the way a
+// print designer would before it goes to the shop.
+type Review = { score: number; pass: boolean; problems: string[]; betterPrompt: string; note: string };
+const CRITIC = `You are the senior print designer at Forma, a clothing studio in Tashkent. You check every artwork before a customer sees it. You are shown the artwork on the garment colour it will be printed on (about 25 x 25 cm, DTF transfer).
+
+Judge it like a professional:
+- Does it show exactly what the customer asked for (every named subject, place, colour, mood and direction)?
+- Lettering: if words were asked for, are they spelled exactly, legible, and the only text? Any stray or garbled letters are a fail.
+- Print: one clear motif that reads from a distance; nothing important lost against the garment colour; no muddy, tiny or noisy detail that won't print; no frame, mockup, watermark or leftover background box.
+- Taste: would someone in Tashkent proudly wear it?
+
+score is 1-10. pass is true when it is 7 or higher and has no spelling mistake.
+problems: short, concrete, at most 4.
+betterPrompt: when pass is false, a complete new prompt in English for the image model (60-120 words) that keeps everything the customer asked for and fixes the problems; otherwise "".
+note: one short friendly sentence for the customer about this design, what makes it work on this garment, in LANGUAGE. No mention of scores, critics or problems.`;
+
+const reviewSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["score", "pass", "problems", "betterPrompt", "note"],
+  properties: {
+    score: { type: "integer" },
+    pass: { type: "boolean" },
+    problems: { type: "array", items: { type: "string" } },
+    betterPrompt: { type: "string" },
+    note: { type: "string" },
+  },
+};
+
+async function critique(image: string, check: PrintCheck | null, ctx: { idea: string; words: string[] | boolean; item: string; color: string; lang?: string }, signal?: AbortSignal): Promise<Review> {
+  if (!claudeUp) throw new Error("Claude is unavailable");
+  const jpeg = await onGarment(image, ctx.color);
+  const language = LANGUAGE[ctx.lang?.slice(0, 2) ?? ""] ?? "English";
+  const facts = check
+    ? `Measured: the artwork covers ${Math.round(check.coverage * 100)}% of the print square; ${Math.round(check.lowContrast * 100)}% of it is close in brightness to the garment${check.lowContrast > 0.35 ? " (too much: parts will disappear)" : ""}.`
+    : "";
+  const response = await client.beta.messages.create(
+    {
+      model: "claude-opus-5-5",
+      max_tokens: 8000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "medium", format: { type: "json_schema", schema: reviewSchema } },
+      system: CRITIC.replace("LANGUAGE", language),
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "image", source: { type: "base64", media_type: "image/jpeg", data: jpeg.toString("base64") } },
+            {
+              type: "text",
+              text: [
+                `Garment: ${ctx.item}, colour ${ctx.color}`,
+                `Customer asked for: ${ctx.idea}`,
+                Array.isArray(ctx.words) ? `Exact words to print: ${ctx.words.map((w) => JSON.stringify(w)).join(", ")}` : ctx.words ? "They asked for words on the print." : "No words were asked for: any text is a problem.",
+                facts,
+              ].filter(Boolean).join("\n"),
+            },
+          ],
+        },
+      ],
+    },
+    { signal },
+  );
+  claudeUp = true;
+  if (response.stop_reason === "refusal") throw new Error("critic refused");
+  const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+  const r = JSON.parse(text) as Review;
+  return { ...r, score: Math.max(1, Math.min(10, Math.round(r.score))), note: (r.note ?? "").slice(0, 200), problems: (r.problems ?? []).slice(0, 4) };
+}
+
+// 5. Before painting: one question about what the person really wants, with three
+// answers to tap. Asked only when the idea leaves a real choice open; a clear idea
+// goes straight to painting. Free: no picture is made.
+export type Question = { ask: boolean; question: string; options: { label: string; detail: string }[] };
+const ASKER = `You are the designer at Forma, a clothing studio in Tashkent. A customer has just described a design for a garment. Before painting anything, decide whether ONE short question would really change the result, like a good designer would ask.
+
+Ask (ask true) when the idea leaves an important choice open: the style or mood, who it's for or the occasion, what the main subject should be, or how the words should look. Don't ask (ask false) when the idea is already specific about subject and style, or is a quick follow-up.
+
+When you ask: question is one short friendly sentence. options are exactly three clearly different answers: label is 2-5 words, detail is a short phrase describing what it would look like. Write the question, labels and details in LANGUAGE. No brand logos or characters owned by others.
+When you don't ask: question is "" and options is [].`;
+const questionSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["ask", "question", "options"],
+  properties: {
+    ask: { type: "boolean" },
+    question: { type: "string" },
+    options: { type: "array", items: { type: "object", additionalProperties: false, required: ["label", "detail"], properties: { label: { type: "string" }, detail: { type: "string" } } } },
+  },
+};
+
+export async function askQuestion(prompt: string, product: Product, color: string | undefined, lang?: string, signal?: AbortSignal): Promise<Question> {
+  const none: Question = { ask: false, question: "", options: [] };
+  if (!claudeUp) return none;
+  const language = LANGUAGE[lang?.slice(0, 2) ?? ""] ?? "English";
+  try {
+    const response = await client.beta.messages.create(
+      {
+        model: "claude-opus-5-5",
+        max_tokens: 3000,
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        output_config: { effort: "low", format: { type: "json_schema", schema: questionSchema } },
+        system: ASKER.replace("LANGUAGE", language),
+        messages: [{ role: "user", content: `Garment: ${product === "hoodie" ? "hoodie" : "T-shirt"}${color ? `, colour ${color}` : ""}\nIdea: ${prompt}` }],
+      },
+      { signal },
+    );
+    claudeUp = true;
+    if (response.stop_reason === "refusal") return none;
+    const q = JSON.parse(response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("")) as Question;
+    const options = (q.options ?? []).filter((o) => o.label?.trim()).slice(0, 3).map((o) => ({ label: o.label.slice(0, 60), detail: (o.detail ?? "").slice(0, 140) }));
+    return q.ask && q.question && options.length >= 2 ? { ask: true, question: q.question.slice(0, 200), options } : none;
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    if (accountProblem(e)) claudeUp = false;
+    console.warn("ask", (e as Error).message.slice(0, 160));
+    return none;
+  }
 }
 
 async function claudeDesigns(prompt: string, product: Product, prefs: Prefs = {}, lang?: string, signal?: AbortSignal, words: string[] | boolean = false) {

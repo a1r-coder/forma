@@ -22,6 +22,7 @@ export interface Variant {
   svg: string; // sanitized artwork, viewBox 0 0 600 600
   image?: string; // painted artwork (/art/<file>), when the person asked for a painting or photo; svg is then a simple fallback
   placement?: Placement; // where the artwork is printed; chest when missing
+  cutout?: boolean; // painted art with its background cut out: printed and shown as it is
   own?: boolean; // the person's own uploaded picture: printed as it is, never shown in the public feed
 }
 
