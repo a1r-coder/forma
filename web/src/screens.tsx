@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { api, fmt, ApiError, type OrderWithDesign } from "./api";
 import { tg, haptic, shareLink } from "./tg";
 import { Icon, Badge, Mockup, bgFor, blankName, placementLabel } from "./ui";
-import { usePrints, printsSummary, tp } from "./placer";
+import { usePrints, printsSummary, tp, addSpot } from "./placer";
 import { SaveButton, tf } from "./flow";
 import type { OrderDraft, ChatWithDesigns, Question } from "./api";
 import { SIZES, STATUS_STEPS, type Allowance, type Design, type Placement, type Product, type Size, type Variant } from "../../shared/types";
@@ -186,25 +186,25 @@ const rectOf = (el: Element): Rect => {
   return { top: r.top, left: r.left, width: r.width, height: r.height };
 };
 
-function Tile({ d, onOpen, i }: { d: Design; onOpen: (from: Rect) => void; i: number }) {
+function Tile({ d, onOpen, i, by }: { d: Design; onOpen: (from: Rect) => void; i: number; by?: boolean }) {
   const v = pickVariant(d);
   const heights = [236, 200, 250, 210, 262, 216];
   return (
     <button className="tile rise" data-tile={d.id} onClick={(e) => onOpen(rectOf(e.currentTarget))} style={{ height: heights[i % heights.length], background: bgFor(v.garmentColor), animationDelay: `${i * 60}ms` }} aria-label={`${t(v.name)} ${productLabel(d.product)}`}>
       <div style={{ width: "74%", marginBottom: 30 }}><Mockup product={d.product} variant={v} /></div>
-      <span className="name glasschip">{t(v.name)}</span>
+      <span className="name glasschip">{t(v.name)}{by && d.author && <span style={{ fontWeight: 500, opacity: 0.7 }}> · {d.author}</span>}</span>
     </button>
   );
 }
 
-function Masonry({ items, onOpen }: { items: Design[]; onOpen: (d: Design, from: Rect) => void }) {
+function Masonry({ items, onOpen, by }: { items: Design[]; onOpen: (d: Design, from: Rect) => void; by?: boolean }) {
   const cols: [Design[], Design[]] = [[], []];
   items.forEach((d, i) => cols[i % 2].push(d));
   return (
     <div className="masonry">
       {cols.map((c, ci) => (
         <div key={ci}>
-          {c.map((d, i) => <Tile key={d.id} d={d} i={i * 2 + ci} onOpen={(from) => onOpen(d, from)} />)}
+          {c.map((d, i) => <Tile key={d.id} d={d} i={i * 2 + ci} by={by} onOpen={(from) => onOpen(d, from)} />)}
         </div>
       ))}
     </div>
@@ -340,6 +340,7 @@ export function Feed({ nav }: { nav: Nav }) {
   const root = useRef<HTMLDivElement>(null);
   const items = useMemo(() => (data?.designs ?? []).filter((d) => chip === "all" || d.product === chip), [data, chip]);
   const basics = useMemo(() => (data?.basics ?? []).filter((d) => chip === "all" || d.product === chip), [data, chip]);
+  const community = useMemo(() => (data?.community ?? []).filter((d) => chip === "all" || d.product === chip), [data, chip]);
 
   // Scrolling down shrinks the top bar and the nav; scrolling up brings them back.
   useEffect(() => {
@@ -418,6 +419,8 @@ export function Feed({ nav }: { nav: Nav }) {
               {error && <ErrorState message={error} onRetry={reload} />}
               {!data && !error && <Skeleton />}
               {data && basics.length > 0 && <Basics items={basics} onOpen={(d) => nav.go({ name: "make", design: d, variant: "A" })} />}
+              {data && community.length > 0 && <h2 className="label" style={{ margin: "20px 4px 10px" }}>{t("From the community · made on Forma")}</h2>}
+              {data && community.length > 0 && <Masonry items={community} by onOpen={(d, from) => nav.go({ name: "detail", design: d }, from)} />}
               {data && items.length > 0 && <h2 className="label" style={{ margin: "20px 4px 10px" }}>{t("Ready to wear · tap to order or remix")}</h2>}
               {data && items.length === 0 && (
                 <Empty title={t("Be the first.")} text={t("Pick an idea to start from, or describe your own.")} cta={t("Describe your own")} onCta={() => nav.present({ name: "create" })}><Starters nav={nav} /></Empty>
@@ -1061,6 +1064,7 @@ function AiReply({ m, nav, onRetry, onAnswer }: { m: Extract<Msg, { role: "ai" }
         ))}
       </div>}
       <button className="btn" style={{ alignSelf: "stretch" }} onClick={() => nav.go({ name: "make", design: d, variant: v.key })}>{d.variants.length > 1 ? t("Use {k} · order it", { k: v.key }) : t("Order it")}<Icon name="chev" size={16} stroke={2.2} /></button>
+      <PublishButton design={d} />
     </div>
   );
 }
@@ -1155,6 +1159,7 @@ export function Takes({ nav, design }: { nav: Nav; design: Design }) {
           </button>
         ))}
       </div>
+      {design.userId > 0 && <div style={{ marginTop: 14 }}><PublishButton design={design} /></div>}
       <div className="bottom">
         <div className="row">
           <form className="search" style={{ cursor: "text" }} onSubmit={(e) => (e.preventDefault(), change.trim() && refine(change.trim()))}>
@@ -1197,6 +1202,11 @@ export function Make({ nav, design, variant }: { nav: Nav; design: Design; varia
             <button key={x} aria-pressed={side === x} onClick={() => (haptic(), setSide(x))} style={{ height: 36, padding: "0 16px", borderRadius: 999, border: "none", background: side === x ? "var(--ink)" : "transparent", color: side === x ? "var(--bg)" : "var(--ink)", fontWeight: 600, fontSize: 13, cursor: "pointer" }}>{x === "front" ? t("Front") : t("Back side")}</button>
           ))}
         </div>
+        {!plain && side === "back" && !prints.some((p) => p.spot === "back" || p.spot === "neck") && (
+          <button className="pill" onClick={() => (haptic(), addSpot(design, v, prints, "back"), toast(t("Added to the back."), "ok"))} style={{ position: "absolute", top: "42%", left: "50%", transform: "translate(-50%, -50%)", height: 44, gap: 8, fontWeight: 600, background: "var(--ink)", color: "var(--bg)", border: "none", boxShadow: "0 10px 24px rgba(0,0,0,.3)" }}>
+            <Icon name="plus" size={16} stroke={2.4} />{t("Add to the back")}
+          </button>
+        )}
         <button aria-label={t("View in 3D")} onClick={() => nav.go({ name: "view3d", design, variant: v.key })} style={{ position: "absolute", bottom: 14, right: 14, width: 48, height: 48, borderRadius: 999, border: "none", background: "var(--ink)", color: "var(--bg)", fontWeight: 700, fontSize: 14, cursor: "pointer", boxShadow: "0 8px 20px rgba(0,0,0,.25)" }}>3D</button>
       </div>
       <div className="col" style={{ padding: "18px 6px 0", gap: 20 }}>
@@ -1611,6 +1621,7 @@ export function Detail({ nav, design }: { nav: Nav; design: Design }) {
           </div>
         )}
       </div>
+      {design.userId > 0 && <div style={{ padding: "8px 12px 0" }}><PublishButton design={design} /></div>}
       <div className="row" style={{ gap: 8, padding: "12px 12px calc(var(--bottom) + 12px)" }}>
         <button className="circle" aria-label={t("Remix this design")} style={{ width: 56, height: 56 }} onClick={() => nav.present({ name: "create", prompt: t(design.prompt), product: design.product })}><Icon name="remix" size={20} stroke={2} /></button>
         <button className="btn grow" onClick={() => nav.go({ name: "make", design, variant: v.key })}>{t("Order this")}</button>
@@ -1789,5 +1800,31 @@ function UserMsg({ text, still }: { text: string; still?: boolean }) {
         <span>{t(done ? "Copied" : "Copy")}</span>
       </button>
     </div>
+  );
+}
+
+// Put your design on the public feed, with your first name on it, or take it off again.
+function PublishButton({ design }: { design: Design }) {
+  const [on, setOn] = useState(!!design.published);
+  const [busy, setBusy] = useState(false);
+  const flip = async () => {
+    haptic();
+    setBusy(true);
+    try {
+      const d = await api.publish(design.id, !on);
+      setOn(!!d.published);
+      design.published = d.published;
+      toast(d.published ? t("Published. Everyone can see it on the feed.") : t("Taken off the feed."), "ok");
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button className="pill" disabled={busy} aria-pressed={on} onClick={flip} style={{ alignSelf: "stretch", justifyContent: "center", height: 44, gap: 8, fontWeight: 600 }}>
+      {on ? <Icon name="check" size={16} stroke={2.4} /> : <Icon name="share" size={16} stroke={2} />}
+      {on ? t("On the feed · take it off") : t("Publish to the feed")}
+    </button>
   );
 }

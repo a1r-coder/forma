@@ -49,6 +49,8 @@ export interface Design {
   variants: Variant[];
   chosen?: Variant["key"];
   createdAt: number;
+  published?: boolean; // the owner put it on the public feed (false: they took it off)
+  publishedAt?: number;
 }
 
 export interface Order {

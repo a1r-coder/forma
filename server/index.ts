@@ -10,6 +10,7 @@ import { requireUser } from "./auth.ts";
 import { generateDesigns, improvePrompt, askQuestion, DesignError, claudeWorks, checkClaude } from "./ai.ts";
 import { adminRouter } from "./admin.ts";
 import { shopRouter } from "./shop.ts";
+import { makePrintReady } from "./printready.ts";
 import { ART_DIR, checkPainting, saveUpload, UploadError } from "./paint.ts";
 import { setupBot, sendToShop, sendRequest, createInvoiceLink, createPlanInvoiceLink, planActivated, botUsername, stopBot } from "./bot.ts";
 import { BASICS, READY, PAINTED, catalogDesign } from "./catalog.ts";
@@ -37,7 +38,7 @@ const api = express.Router();
 
 // Public and read-only: anyone with the link can browse (judges, people opening it in a browser).
 api.get("/feed", (_req, res) => {
-  res.json({ basics: BASICS, designs: [...store.feed().map(publicDesign), ...READY] });
+  res.json({ basics: BASICS, community: store.feed().map(publicDesign), designs: READY });
 });
 api.get("/public/config", (_req, res) => {
   res.json({ prices: config.prices, plan: config.plan, bot: botUsername() });
@@ -243,6 +244,15 @@ api.post("/prompt/improve", async (req, res) => {
 
 api.get("/designs/mine", (req, res) => res.json(store.designsBy(req.user!.id)));
 
+// Publish a design to the feed (with the maker's first name), or take it off.
+api.put("/designs/:id/publish", (req, res) => {
+  const on = z.object({ on: z.boolean() }).safeParse(req.body);
+  if (!on.success) return res.status(400).json({ error: "Something went wrong. Please try again." });
+  const d = store.setPublished(String(req.params.id), req.user!.id, on.data.on);
+  if (!d) return res.status(404).json({ error: "That design isn't yours." });
+  res.json(d);
+});
+
 // Saved designs: the ones someone bookmarked, from anywhere in the app.
 const anyDesign = (id: string) => store.getDesign(id) ?? catalogDesign(id);
 api.get("/saved", (req, res) => {
@@ -431,6 +441,22 @@ if (config.isProd) {
 }
 
 const server = app.listen(config.port, () => console.log(`Forma API on :${config.port}`));
+
+// Older painted designs were saved with their flat background (a square on the fabric).
+// Once after start, cut those backgrounds out, one at a time, in the background.
+setTimeout(async () => {
+  const todo = store.needsCutout();
+  let done = 0;
+  for (const { d, v } of todo) {
+    try {
+      const r = await makePrintReady(v.image!, v.garmentColor);
+      if (r.cutout) (store.markCutout(d.id, v.key), done++);
+    } catch (e) {
+      console.warn("cutout", d.id, (e as Error).message);
+    }
+  }
+  if (todo.length) console.log(`Backgrounds cut out of ${done} of ${todo.length} older designs.`);
+}, 5000);
 setupBot();
 
 void checkPainting();

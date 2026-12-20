@@ -44,12 +44,13 @@ const DTF1 = "DTF · 1 colour";
 const FULL = "DTF · full colour";
 
 // Painted Uzbek designs, made with Higgsfield. The app shows /catalog/<name>.webp;
-// the print shop gets /catalog/<name>-print.jpg (2048 px). Each painting sits on pure
-// black (dark blanks) or pure white (light blanks), so it blends into the fabric.
+// the print shop gets /catalog/<name>-print.webp (3000 px). Each painting's background
+// was cut out (transparent), so no square shows on the fabric.
 const p = (key: Variant["key"], file: string, name: string, description: string, garmentColor: string): Variant => ({
   ...v(key, name, description, garmentColor, BLANK),
   image: `/catalog/${file}.webp`,
   placement: "chest",
+  cutout: true, // backgrounds removed: shown and printed as they are, no square
 });
 export const PAINTED: Design[] = [
   item("registan-painted", "tee", "Oil painting of the Registan in Samarkand at golden hour", { palette: "Amber · turquoise", motif: "Registan", print: FULL }, [

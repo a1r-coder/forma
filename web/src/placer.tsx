@@ -62,6 +62,12 @@ export function usePrints(d: Design, v: Variant): PrintSpot[] {
   );
 }
 
+// "Add to the back" on the order screen: the design goes on the back at its usual size.
+export function addSpot(d: Design, v: Variant, prints: PrintSpot[], id: SpotId) {
+  if (prints.some((p) => p.spot === id)) return;
+  setPrints(d, v, [...prints, newPrint(d.product, id)]);
+}
+
 // "Chest 28 cm · Back 30 cm"
 export function printsSummary(d: Design, v: Variant, prints: PrintSpot[]) {
   const parts = prints.map((p) => `${tp(spotDef(d.product, p.spot).label)} ${cm(p.w)} ${lang === "en" ? "cm" : lang === "ru" ? "см" : "sm"}`);

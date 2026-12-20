@@ -45,6 +45,7 @@ export async function makePrintReady(appPath: string, garment: string): Promise<
   if (!found) throw new Error("print file missing");
   const { data, info } = await sharp(found.file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const { width: W, height: H } = info;
+  if (W < 64 || H < 64) throw new Error("picture too small");
   const px = data; // RGBA
 
   // The background colour: the average of the four corners (it should be pure black or white).
